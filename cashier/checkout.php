@@ -40,7 +40,7 @@ if($total <= 0){
 
 /* =========================
    PAYMENT LOGIC
-========================= */
+
 // If CASH only → check payment
 if($payment_method === 'cash'){
     if($payment < $total){
@@ -53,7 +53,20 @@ if($payment_method === 'cash'){
     // Digital payments (GCash, Maya, BDO, PNB)
     $payment = $total;
     $change = 0;
+} ===== */
+
+/* =========================
+   PAYMENT LOGIC
+========================= */
+
+// Apply validation to ALL payment methods
+if($payment < $total){
+    echo json_encode(['error' => 'Insufficient payment']);
+    exit();
 }
+
+// Compute change (optional for digital, but safe)
+$change = $payment - $total;
 
 /* =========================
    INSERT SALE

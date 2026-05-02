@@ -15,16 +15,16 @@ if(isset($_POST['product_id'], $_POST['quantity'])){
     $product = mysqli_fetch_assoc($result);
 
     if($product){
-        // Add to cart
-        $_SESSION['cart'][] = [
-            'id' => $product['id'],
-            'name' => $product['product_name'],  // Use product_name
-            'price' => $product['price'],
-            'quantity' => $quantity,
-            'size' => $product['size'] ?? '',   // handle nulls
-            'unit' => $product['unit'] ?? ''
-        ];
-    }
+    // ADD NEW ITEM AT TOP (STACK BEHAVIOR)
+    array_unshift($_SESSION['cart'], [
+        'id' => $product['id'],
+        'name' => $product['product_name'],
+        'price' => $product['price'],
+        'quantity' => $quantity,
+        'size' => $product['size'] ?? '',
+        'unit' => $product['unit'] ?? ''
+    ]);
+}
 }
 
 header("Location: pos.php?added=1");

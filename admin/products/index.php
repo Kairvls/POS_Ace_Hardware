@@ -829,7 +829,7 @@ if($search){
             cancelButtonText: 'Cancel'
         }).then((result) => {
             if (result.isConfirmed) {
-                fetch(`/ACEHardware/admin/products/delete.php?id=${id}`, {
+                fetch(`/POS_Ace_Hardware/admin/products/delete.php?id=${id}`, {
                 method: 'GET',
                 credentials: 'same-origin'
             })

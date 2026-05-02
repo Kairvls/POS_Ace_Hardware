@@ -30,15 +30,16 @@ if(isset($_POST['barcode'])){
     }
 
     // 🔥 ADD NEW IF NOT EXISTS
+    // 🔥 ADD NEW IF NOT EXISTS (TOP OF STACK)
     if(!$found){
-        $_SESSION['cart'][] = [
+        array_unshift($_SESSION['cart'], [
             'id' => $product['id'],
             'name' => $product['product_name'],
             'price' => $product['price'],
             'quantity' => 1,
             'size' => $product['size'] ?? '',
             'unit' => $product['unit'] ?? ''
-        ];
+        ]);
     }
 
     echo json_encode(['success' => true]);

@@ -579,81 +579,96 @@ if($search){
     const restockProductId = document.getElementById('restockProductId');
     const restockForm = document.getElementById('restockForm');
 
+    let currentRow = null; // store clicked row
+
     // Open modal
-    document.querySelectorAll('.btn.restock-btn').forEach(button => {
+    document.querySelectorAll('.restock-btn').forEach(button => {
         button.addEventListener('click', function() {
             const row = this.closest('tr');
+            currentRow = row;
+
             const id = row.cells[0].innerText;
             const name = row.cells[1].innerText;
             const stock = row.cells[4].innerText;
 
-            document.getElementById('restockProductName').innerText = name;
-            document.getElementById('restockCurrentStock').innerText = stock;
-            document.getElementById('restockProductId').value = id;
+            restockProductName.innerText = name;
+            restockCurrentStock.innerText = stock;
+            restockProductId.value = id;
 
-            const modal = document.getElementById('restockModal');
-            modal.style.display = 'block';
-            modal.classList.add('show');
+            restockModal.style.display = 'block';
+            setTimeout(() => restockModal.classList.add('show'), 10);
         });
     });
 
     // Close modal
-    document.getElementById('closeRestockModal').onclick = () => {
-        const modal = document.getElementById('restockModal');
-        modal.classList.remove('show');
-        setTimeout(() => modal.style.display = 'none', 300); 
-    };
+    closeRestockModal.onclick = () => closeModal();
 
     window.onclick = (event) => {
-        const modal = document.getElementById('restockModal');
-        if (event.target == modal) {
-            modal.classList.remove('show');
-            setTimeout(() => modal.style.display = 'none', 300);
+        if (event.target == restockModal) {
+            closeModal();
         }
     };
-    // AJAX form submission
+
+    function closeModal() {
+        restockModal.classList.remove('show');
+        setTimeout(() => restockModal.style.display = 'none', 300);
+        restockForm.reset();
+    }
+
+    // ===== AJAX RESTOCK =====
     restockForm.addEventListener('submit', function(e) {
         e.preventDefault();
+
         const productId = restockProductId.value;
         const addQuantity = this.add_quantity.value;
 
         const xhr = new XMLHttpRequest();
         xhr.open('POST', 'restock_ajax.php', true);
         xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
+
         xhr.onload = function() {
             if (xhr.status === 200) {
                 const response = JSON.parse(xhr.responseText);
+
                 if (response.success) {
-                    // Update table stock instantly
-                    const rows = document.querySelectorAll('table tbody tr');
-                    rows.forEach(row => {
-                        if (row.cells[0].innerText == productId) {
-                            row.cells[2].innerText = response.new_stock;
-                            // Update status badge
-                            const badge = row.querySelector('.badge');
-                            if(response.new_stock == 0){
-                                badge.innerText = 'Out of Stock';
-                                badge.className = 'badge critical';
-                                row.className = 'critical';
-                            } else if(response.new_stock <= row.cells[3].innerText){
-                                badge.innerText = 'Low Stock';
-                                badge.className = 'badge low';
-                                row.className = 'low';
-                            } else {
-                                badge.innerText = 'Normal';
-                                badge.className = 'badge normal';
-                                row.className = 'normal';
-                            }
-                            // Update modal current stock
-                            restockCurrentStock.innerText = response.new_stock;
-                        }
-                    });
-                    restockModal.style.display = 'none';
+
+                    // ✅ UPDATE STOCK COLUMN (index 4)
+                    currentRow.cells[4].innerText = response.new_stock;
+
+                    // ✅ UPDATE STATUS
+                    const minLevel = parseInt(currentRow.cells[5].innerText);
+                    const newStock = parseInt(response.new_stock);
+
+                    const badge = currentRow.querySelector('.badge');
+
+                    if (newStock === 0) {
+                        badge.innerText = 'Out of Stock';
+                        badge.className = 'badge critical';
+                        currentRow.className = 'critical';
+                    } 
+                    else if (newStock <= minLevel) {
+                        badge.innerText = 'Low Stock';
+                        badge.className = 'badge low';
+                        currentRow.className = 'low';
+                    } 
+                    else {
+                        badge.innerText = 'Normal';
+                        badge.className = 'badge normal';
+                        currentRow.className = 'normal';
+                    }
+
+                    // ✅ UPDATE MODAL STOCK DISPLAY
+                    restockCurrentStock.innerText = newStock;
+
+                    // ✅ CLOSE MODAL
+                    closeModal();
+
                 } else {
-                    alert('Error restocking product.');
+                    alert(response.error || 'Restock failed');
                 }
             }
         };
-        xhr.send('product_id=' + productId + '&add_quantity=' + addQuantity);
+
+        xhr.send(`product_id=${productId}&add_quantity=${addQuantity}`);
     });
 </script>
