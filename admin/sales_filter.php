@@ -1,5 +1,6 @@
 <?php
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 $date_filter = "";
 if(isset($_GET['date']) && !empty($_GET['date'])){

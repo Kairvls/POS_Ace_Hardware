@@ -1,10 +1,9 @@
 <?php
 require_once __DIR__ . '/../../config/database.php';
+/** @var mysqli $conn */
 
 $error = "";
 $success = "";
-
-
 
 /* =========================
    GET NEXT AVAILABLE SEQUENCE (GAP-FILLING)
@@ -13,7 +12,7 @@ function getNextBarcodeNumber($conn, $categoryCode, $productCode, $excludeId = n
 
     $sql = "
         SELECT barcode 
-        FROM products 
+        FROM inventory_restock
         WHERE barcode LIKE '$categoryCode-$productCode-%'
     ";
 
@@ -52,13 +51,63 @@ function getNextBarcodeNumber($conn, $categoryCode, $productCode, $excludeId = n
 /* =========================
    SAVE PRODUCT
 ========================= */
-if(isset($_POST['save'])){
+if(isset($_POST['save'])) {
 
     $original_name = trim($_POST['product_name']);
 
-    $category = mysqli_real_escape_string($conn, $_POST['category']);
+    $categoryName = mysqli_real_escape_string($conn, $_POST['category']);
+
+    
+    /* =========================
+    GET CATEGORY ID
+    ========================= */
+
+    $categoryQuery = mysqli_query($conn, "
+
+        SELECT id
+
+        FROM categories
+
+        WHERE category_name = '$categoryName'
+
+        LIMIT 1
+
+    ");
+
+    $categoryData = mysqli_fetch_assoc($categoryQuery);
+
+    $category = $categoryData['id'];
+
+
     $price = $_POST['price'];
-    $quantity = $_POST['quantity'];
+    $supplier_name = mysqli_real_escape_string(
+        $conn,
+        $_POST['supplier_name']
+    );
+
+    $supplierCheck = mysqli_query($conn, "
+        SELECT id
+        FROM suppliers
+        WHERE supplier_name = '$supplier_name'
+        LIMIT 1
+    ");
+
+    if(mysqli_num_rows($supplierCheck) > 0){
+
+        $supplierData = mysqli_fetch_assoc($supplierCheck);
+
+        $supplier_id = $supplierData['id'];
+
+    } else {
+
+        mysqli_query($conn, "
+            INSERT INTO suppliers (supplier_name)
+            VALUES ('$supplier_name')
+        ");
+
+        $supplier_id = mysqli_insert_id($conn);
+    }
+    
     $minimum = $_POST['minimum_level'];
     $size = $_POST['size'];
     $unit = $_POST['unit'];
@@ -77,7 +126,7 @@ if(isset($_POST['save'])){
         "Pets" => "PET"
     ];
 
-    $categoryCode = $categoryPrefixes[$category] ?? "GEN";
+    $categoryCode = $categoryPrefixes[$categoryName] ?? "GEN";
 
     $productCode = strtoupper(substr(
         preg_replace('/[^A-Za-z]/', '', $original_name),
@@ -90,7 +139,7 @@ if(isset($_POST['save'])){
     // GET LAST NUMBER ONLY (SIMPLE INCREMENT IS OK FOR NEW)
     $barcodeQuery = mysqli_query($conn, "
         SELECT barcode
-        FROM products
+        FROM inventory_restock
         WHERE barcode LIKE '$categoryCode-$productCode-%'
         ORDER BY id DESC
         LIMIT 1
@@ -120,11 +169,84 @@ if(isset($_POST['save'])){
         move_uploaded_file($_FILES['image']['tmp_name'], $imagePath);
     }
 
+    $existingProduct = mysqli_query($conn, "
+
+    SELECT id
+
+    FROM products
+
+    WHERE product_name = '$original_name'
+
+    LIMIT 1
+
+");
+
+    if(mysqli_num_rows($existingProduct) > 0){
+
+        $existingData = mysqli_fetch_assoc($existingProduct);
+
+        $product_id = $existingData['id'];
+
+    } else {
+
+        mysqli_query($conn, "
+
+            
+            INSERT INTO products
+
+            (
+                product_name
+            )
+
+            VALUES
+
+            (
+                '$original_name'
+            )
+            
+
+
+        ");
+
+        $product_id = mysqli_insert_id($conn);
+    }
+
     mysqli_query($conn, "
-        INSERT INTO products 
-        (product_name, category, price, quantity, minimum_level, image, barcode, size, unit)
-        VALUES
-        ('$original_name', '$category', '$price', '$quantity', '$minimum', '$imagePath', '$newBarcode', '$size', '$unit')
+
+
+
+    INSERT INTO inventory_restock
+    (
+        product_id,
+        barcode,
+        category_id,
+        supplier_id,
+        price,
+        reorder_level,
+        image,
+        size,
+        unit,
+        quantity
+    )
+
+    VALUES
+    (
+        '$product_id',
+        '$newBarcode',
+        '$category',
+        '$supplier_id',
+        '$price',
+        '$minimum',
+        '$imagePath',
+        '$size',
+        '$unit',
+        0
+    )
+
+
+
+
+
     ");
 
     $success = "added";
@@ -136,21 +258,48 @@ if(isset($_POST['save'])){
 ========================= */
 if(isset($_POST['update'])){
 
-    $id = (int)$_POST['product_id'];
+    $id = (int)$_POST['inventory_id'];
 
     $original_name = trim($_POST['product_name']);
-    $category = mysqli_real_escape_string($conn, $_POST['category']);
+    $categoryName = mysqli_real_escape_string($conn, $_POST['category']);
+
+
+    /* =========================
+    GET CATEGORY ID
+    ========================= */
+
+    $categoryQuery = mysqli_query($conn, "
+
+        SELECT id
+
+        FROM categories
+
+        WHERE category_name = '$categoryName'
+
+        LIMIT 1
+
+    ");
+
+    $categoryData = mysqli_fetch_assoc($categoryQuery);
+
+    $category = $categoryData['id'];
+
+
     $price = $_POST['price'];
-    $quantity = $_POST['quantity'];
-    $minimum = $_POST['minimum_level'];
-    $size = $_POST['size'];
-    $unit = $_POST['unit'];
+    $supplier_name = mysqli_real_escape_string(
+        $conn,
+        $_POST['supplier_name']
+    );
+    /* ========================= CREATE / GET SUPPLIER ========================= */ $supplierCheck = mysqli_query($conn, " SELECT id FROM suppliers WHERE supplier_name = '$supplier_name' LIMIT 1 "); if(mysqli_num_rows($supplierCheck) > 0){ $supplierData = mysqli_fetch_assoc($supplierCheck); $supplier_id = $supplierData['id']; } else { mysqli_query($conn, " INSERT INTO suppliers ( supplier_name ) VALUES ( '$supplier_name' ) "); $supplier_id = mysqli_insert_id($conn); }
+    
+    
+    
+    
 
     // ❗ GET CURRENT BARCODE (KEEP IT FOREVER)
-    $currentProduct = mysqli_query($conn, "SELECT barcode, image FROM products WHERE id = $id");
+    $currentProduct = mysqli_query($conn, "SELECT image FROM inventory_restock WHERE id = $id");
     $currentData = mysqli_fetch_assoc($currentProduct);
 
-    $currentBarcode = $currentData['barcode'];
 
     // IMAGE UPDATE
     $imageSQL = "";
@@ -162,27 +311,108 @@ if(isset($_POST['update'])){
         $imagePath = $targetDir . time() . "_" . basename($_FILES['image']['name']);
         move_uploaded_file($_FILES['image']['tmp_name'], $imagePath);
 
-        $imageSQL = ", image='$imagePath'";
+        $imageSQL = "image='$imagePath'";
     }
 
     // ✅ IMPORTANT: BARCODE IS NEVER CHANGED
+
     mysqli_query($conn, "
-        UPDATE products SET 
-            product_name='$original_name',
-            category='$category',
-            price='$price',
-            quantity='$quantity',
-            minimum_level='$minimum',
-            size='$size',
-            unit='$unit'
-            $imageSQL
-        WHERE id=$id
+
+        UPDATE products
+
+        SET
+            product_name = '$original_name'
+
+        WHERE id = (
+
+            SELECT product_id
+
+            FROM inventory_restock
+
+            WHERE id = $id
+
+        )
+
     ");
+
+
+    
+    
+    $updateQuery = "
+
+        UPDATE inventory_restock
+
+        SET
+
+            category_id = '$category',
+            supplier_id = '$supplier_id',
+            price = '$price'
+
+    ";
+
+    if(!empty($imageSQL)){
+
+        $updateQuery .= ",
+
+            $imageSQL
+
+        ";
+
+    }
+
+    $updateQuery .= "
+
+        WHERE id = $id
+
+    ";
+
+    mysqli_query($conn, $updateQuery);
+
+
+
+
+
+
 
     $success = "updated";
 }
 
-$productsResult = mysqli_query($conn, "SELECT * FROM products ORDER BY id DESC");
+$productsResult = mysqli_query($conn, "
+
+    
+    SELECT
+
+
+        inventory_restock.id AS inventory_id,
+
+        inventory_restock.barcode,
+        inventory_restock.price,
+        
+        inventory_restock.image,
+
+        products.id AS product_id,
+        products.product_name,
+
+        categories.category_name,
+
+        suppliers.supplier_name
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+    LEFT JOIN categories
+    ON inventory_restock.category_id = categories.id
+
+    LEFT JOIN suppliers
+    ON inventory_restock.supplier_id = suppliers.id
+
+    ORDER BY inventory_restock.id DESC
+    
+
+
+");
 
 /* =========================
    FETCH PRODUCTS (WITH SEARCH)
@@ -190,11 +420,11 @@ $productsResult = mysqli_query($conn, "SELECT * FROM products ORDER BY id DESC")
 $search = $_GET['search'] ?? '';
 $search = mysqli_real_escape_string($conn, $search);
 
-if($search){
+/*if($search){
     $products = mysqli_query($conn, "
         SELECT * FROM products 
-        WHERE product_name LIKE '%$search%' 
-        OR barcode LIKE '%$search%'
+        WHERE products.product_name LIKE '%$search%' 
+        OR inventory_restock.barcode LIKE '%$search%'
         ORDER BY id DESC
     ");
 } else {
@@ -202,7 +432,54 @@ if($search){
         SELECT * FROM products 
         ORDER BY id DESC
     ");
+}*/
+
+if($search){
+
+    $products = mysqli_query($conn, "
+
+        SELECT
+
+            inventory_restock.id AS inventory_id,
+
+            inventory_restock.barcode,
+            inventory_restock.price,
+            
+            inventory_restock.image,
+
+            products.id AS product_id,
+            products.product_name,
+
+            categories.category_name,
+
+            suppliers.supplier_name
+
+        FROM inventory_restock
+
+        INNER JOIN products
+        ON inventory_restock.product_id = products.id
+
+        LEFT JOIN categories
+        ON inventory_restock.category_id = categories.id
+
+        LEFT JOIN suppliers
+        ON inventory_restock.supplier_id = suppliers.id
+
+        WHERE
+            products.product_name LIKE '%$search%'
+            OR inventory_restock.barcode LIKE '%$search%'
+
+        ORDER BY inventory_restock.id DESC
+
+    ");
+
+} else {
+
+    $products = $productsResult;
+
 }
+
+
 ?>
 
 <style>
@@ -217,6 +494,52 @@ if($search){
         display: flex;
         gap: 10px;
     }
+
+    
+    /* =========================================
+    CATEGORY FILTER DROPDOWN
+    ========================================= */
+
+    #filterCategory{
+
+        width:260px;
+
+        height:52px;
+
+        padding:0 16px;
+
+        border-radius:14px;
+
+        border:1px solid #e5e7eb;
+
+        background:#f8fafc;
+
+        font-size:14px;
+
+        font-weight:500;
+
+        color:#111827;
+
+        cursor:pointer;
+
+        transition:0.2s;
+
+        appearance: none;
+
+    }
+
+    #filterCategory:focus{
+
+        outline:none;
+
+        border-color:#9C0707;
+
+        box-shadow:
+            0 0 0 4px rgba(156,7,7,0.12);
+
+    }
+
+
 
     .search-filter input, .search-filter select {
         padding: 5px 10px;
@@ -294,7 +617,7 @@ if($search){
         border-radius: 50px !important;
         padding: 10px 25px !important;
         font-weight: 500 !important;
-        background: linear-gradient(135deg,#4f46e5,#7c3aed) !important;
+        background: #9C0707;
         border: none !important;
     }
 
@@ -411,218 +734,292 @@ if($search){
 </script>
 <?php endif; ?>
 
+<?php
+
+$categoryOptions = mysqli_query($conn, "
+
+    SELECT *
+
+    FROM categories
+
+    ORDER BY category_name ASC
+
+");
+
+?>
+
+
 <div class="navbar">
     <div class="search-filter">
-        <input type="text" id="searchName" placeholder="Search product name...">
+
+        <input
+            type="text"
+            id="searchName"
+            placeholder="Search product name..."
+        >
+
+        
         <select id="filterCategory">
-        <option value="">All Categories</option>
-        <option value="Electrical">Electrical</option>
-        <option value="Tools">Tools</option>
-        <option value="Plumbing">Plumbing</option>
-        <option value="Hardware">Hardware</option>
-        <option value="Paints & Sundries">Paints & Sundries</option>
-        <option value="Automotive">Automotive</option>
-        <option value="Cleaning & Chemicals">Cleaning & Chemicals</option>
-        <option value="Storage">Storage</option>
-        <option value="Appliances">Appliances</option>
-        <option value="Lawn, Garden & Outdoor">Lawn, Garden & Outdoor</option>
-        <option value="Pets">Pets</option>
+
+            <option value="">
+                All Categories
+            </option>
+
+            <?php
+
+            mysqli_data_seek($categoryOptions, 0);
+
+            while($cat = mysqli_fetch_assoc($categoryOptions)) {
+
+            ?>
+
+                <option
+                    value="<?= htmlspecialchars($cat['category_name']) ?>"
+                >
+
+                    <?= htmlspecialchars($cat['category_name']) ?>
+
+                </option>
+
+            <?php } ?>
+
         </select>
+
+
+
     </div>
-    <button class="btn btn-add" id="openAddModal">+ Add Product</button>
+
+    <button class="btn btn-add" id="openAddModal">
+        + Add Product
+    </button>
+
 </div>
 
 <div class="table-container">
+
     <table>
+
         <thead>
+
             <tr>
+
                 <th>Image</th>
                 <th>ID</th>
                 <th>Product Name</th>
                 <th>Barcode</th>
                 <th>Category</th>
+                <th>Supplier</th>
                 <th>Price</th>
-                <th>Stock</th>
                 <th>Actions</th>
+
             </tr>
+
         </thead>
+
         <tbody>
 
-        <?php while($row = mysqli_fetch_assoc($productsResult)) { 
-            $lowStock = $row['quantity'] <= $row['minimum_level'];
+        <?php while ($row = mysqli_fetch_assoc($productsResult)) {
+
+            
+
         ?>
 
-            <tr class="<?= $lowStock ? 'low-stock' : '' ?>">
-                <td><?php if(!empty($row['image'])): ?><img src="<?= $row['image'] ?>" class="product-img"><?php else: ?><img src="uploads" class="product-img"><?php endif; ?></td>
-                <td><?= $row['id'] ?></td>
-                <td><?= $row['product_name']; if(!empty($row['size']) && !empty($row['unit'])){ echo " (" . $row['size'] . " " . $row['unit'] . ")"; } ?></td>
-                <td><?php echo $row['barcode']; ?></td>
-                <td><?= $row['category'] ?></td>
-                <td>₱ <?= number_format($row['price'],2) ?></td>
-                <td><?= $row['quantity'] ?></td>
+            <tr>
+
                 <td>
-                <button type="button" class="btn btn-edit" 
-                    onclick="openEditModal(
-                        <?= $row['id'] ?>,
-                        '<?= htmlspecialchars(addslashes($row['product_name'])) ?>',
-                        '<?= htmlspecialchars(addslashes($row['category'])) ?>',
-                        <?= $row['price'] ?>,
-                        <?= $row['quantity'] ?>,
-                        <?= $row['minimum_level'] ?>,
-                        '<?= $row['size'] ?>',
-                        '<?= $row['unit'] ?>',
-                        '<?= $row['barcode'] ?>',
-                        '<?= !empty($row['image']) ? $row['image'] : 'placeholder.png' ?>'
-                    )">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-pen" viewBox="0 0 16 16">
-                        <path d="m13.498.795.149-.149a1.207 1.207 0 1 1 1.707 1.708l-.149.148a1.5 1.5 0 0 1-.059 2.059L4.854 14.854a.5.5 0 0 1-.233.131l-4 1a.5.5 0 0 1-.606-.606l1-4a.5.5 0 0 1 .131-.232l9.642-9.642a.5.5 0 0 0-.642.056L6.854 4.854a.5.5 0 1 1-.708-.708L9.44.854A1.5 1.5 0 0 1 11.5.796a1.5 1.5 0 0 1 1.998-.001m-.644.766a.5.5 0 0 0-.707 0L1.95 11.756l-.764 3.057 3.057-.764L14.44 3.854a.5.5 0 0 0 0-.708z"/>
-                    </svg>
-                </button>
-                <button type="button" class="btn btn-delete" onclick="event.preventDefault(); confirmDelete(<?= $row['id'] ?>)">
-                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-trash3-fill" viewBox="0 0 16 16">
-                        <path d="M11 1.5v1h3.5a.5.5 0 0 1 0 1h-.538l-.853 10.66A2 2 0 0 1 11.115 16h-6.23a2 2 0 0 1-1.994-1.84L2.038 3.5H1.5a.5.5 0 0 1 0-1H5v-1A1.5 1.5 0 0 1 6.5 0h3A1.5 1.5 0 0 1 11 1.5m-5 0v1h4v-1a.5.5 0 0 0-.5-.5h-3a.5.5 0 0 0-.5.5M4.5 5.029l.5 8.5a.5.5 0 1 0 .998-.06l-.5-8.5a.5.5 0 1 0-.998.06m6.53-.528a.5.5 0 0 0-.528.47l-.5 8.5a.5.5 0 0 0 .998.058l.5-8.5a.5.5 0 0 0-.47-.528M8 4.5a.5.5 0 0 0-.5.5v8.5a.5.5 0 0 0 1 0V5a.5.5 0 0 0-.5-.5"/>
-                    </svg>
-                </button>
+
+                    <?php if(!empty($row['image'])){ ?>
+
+                        <img
+                            src="<?= $row['image'] ?>"
+                            class="product-img"
+                        >
+
+                    <?php } else { ?>
+
+                        <img
+                            src="placeholder.png"
+                            class="product-img"
+                        >
+
+                    <?php } ?>
+
                 </td>
-            </tr>
-        <?php } ?>
-        </tbody>
-    </table>
-</div>
 
-<div class="modal" id="addModal">
-    <div class="modal-content">
-        <span class="close-btn" id="closeAddModal">&times;</span>
-            <h2>Add New Product</h2>
-                <form method="POST" enctype="multipart/form-data" class="product-form">
-                    <div class="form-group ">
-                        <label>Product Name <span class="required">*</span></label>
-                        <input type="text" name="product_name" required>
-                    </div>
+                <td><?= $row['product_id'] ?></td>
 
-                    <div class="form-group">
-                        <label>Category <span class="required">*</span></label>
-                        <select name="category" required>
-                        <option value="">-- Select Category --</option>
-                        <option value="Electrical">Electrical</option>
-                        <option value="Tools">Tools</option>
-                        <option value="Plumbing">Plumbing</option>
-                        <option value="Hardware">Hardware</option>
-                        <option value="Paints & Sundries">Paints & Sundries</option>
-                        <option value="Automotive">Automotive</option>
-                        <option value="Cleaning & Chemicals">Cleaning & Chemicals</option>
-                        <option value="Storage">Storage</option>
-                        <option value="Appliances">Appliances</option>
-                        <option value="Lawn, Garden & Outdoor">Lawn, Garden & Outdoor</option>
-                        <option value="Pets">Pets</option>
-                        </select>
-                    </div>
+                <td>
 
-                    <div class="form-group">
-                        <label>Price <span class="required">*</span></label>
-                        <input type="number" step="0.01" name="price" required>
-                    </div>
+                    <?= $row['product_name'] ?>
 
-                    <div class="form-group">
-                        <label>Size <span class="required">*</span></label>
-                        <input type="text" name="size">
-                    </div>
+                    
 
-                    <div class="form-group">
-                        <label>Unit <span class="required">*</span></label>
-                        <select name="unit">
-                        <option value="">Select Unit</option>
-                        <option value="pc/s">pc/s</option>
-                        <option value="kg">kg</option>
-                        <option value="L">L</option>
-                        <option value="M">M</option>
-                        <option value="box/s">box/s</option>
-                        <option value="pack/s">pack/s</option>
-                        <option value="size">size</option>
-                        <option value="inch/s">inch/s</option>
-                        <option value="W">W</option>
-                        </select>
-                    </div>
+                </td>
 
-                    <div class="form-group">
-                        <label>Quantity <span class="required">*</span></label>
-                        <input type="number" name="quantity" required>
-                    </div>
+                <td><?= $row['barcode'] ?></td>
 
-                    <div class="form-group">
-                        <label>Barcode</label>
-                        <input type="text" name="barcode" id="barcode" readonly>
-                    </div>
+                <td><?= $row['category_name'] ?></td>
 
-                    <div class="form-group">
-                        <label>Minimum Level <span class="required">*</span></label>
-                        <input type="number" name="minimum_level" value="10" required>
-                    </div>
+                <td><?= $row['supplier_name'] ?></td>
 
-                    <div class="image-preview full-width">
-                        <img src="uploads"
-                            id="addCurrentImage" 
-                            class="product-img zoomable">
-                        <button style="background:transparent; color: green;" onmouseover="this.style.color='gray'" onmouseout="this.style.color='green'" type="button" class="zoom-btn">⛶</button>
-                        </div>
+                <td>₱ <?= number_format($row['price'],2) ?></td>
 
-                    <div class="form-group full-width">
-                        <label>Choose Image File</label>
-                        <input type="file" name="image" id="add_image" accept="image/*">
-                    </div>
 
-                    <button type="submit" name="save" class="full-width">
-                        Save Product
+
+                <td>
+
+                    <button
+                        type="button"
+                        class="btn btn-edit"
+
+                        onclick="openEditModal( <?= $row['inventory_id'] ?>, '<?= htmlspecialchars(addslashes($row['product_name'])) ?>', '<?= htmlspecialchars(addslashes($row['category_name'])) ?>', '<?= htmlspecialchars(addslashes($row['supplier_name'])) ?>', <?= $row['price'] ?>, '<?= $row['barcode'] ?>', '<?= !empty($row['image']) ? $row['image'] : 'placeholder.png' ?>' )"
+
+                    >
+
+                        ✏️
+
                     </button>
 
-                </form>
-            </div>
-        </div>
+                    <button
+                        type="button"
+                        class="btn btn-delete"
+                        onclick="event.preventDefault(); confirmDelete(<?= $row['inventory_id'] ?>)"
+                    >
 
-<div class="modal" id="editModal">
+                        🗑️
+
+                    </button>
+
+                </td>
+
+            </tr>
+
+        <?php } ?>
+
+        </tbody>
+
+    </table>
+
+</div>
+
+
+
+<!-- =========================================
+     ADD PRODUCT MODAL
+========================================= -->
+
+<div class="modal" id="addModal">
+
     <div class="modal-content">
-        <span class="close-btn" id="closeEditModal">&times;</span>
-            <h2>Edit Product</h2>
-                <form method="POST" enctype="multipart/form-data" class="product-form">
-                <input type="hidden" name="product_id" id="edit_id">
 
-                <div class="form-group">
-                    <label>Product Name <span class="required">*</span></label>
-                    <input type="text" name="product_name" id="edit_name" required>
-                </div>
+        <span class="close-btn" id="closeAddModal">
+            &times;
+        </span>
 
-                <div class="form-group">
-                    <label>Category <span class="required">*</span></label>
-                    <select name="category" id="edit_category" required>
-                    <option value="">-- Select Category --</option>
-                    <option value="Electrical">Electrical</option>
-                    <option value="Tools">Tools</option>
-                    <option value="Plumbing">Plumbing</option>
-                    <option value="Hardware">Hardware</option>
-                    <option value="Paints & Sundries">Paints & Sundries</option>
-                    <option value="Automotive">Automotive</option>
-                    <option value="Cleaning & Chemicals">Cleaning & Chemicals</option>
-                    <option value="Storage">Storage</option>
-                    <option value="Appliances">Appliances</option>
-                    <option value="Lawn, Garden & Outdoor">Lawn, Garden & Outdoor</option>
-                    <option value="Pets">Pets</option>
-                    </select>
-                </div>
+        <h2>Add New Product</h2>
 
-                <div class="form-group">
-                    <label>Price <span class="required">*</span></label>
-                    <input type="number" step="0.01" name="price" id="edit_price" required>
-                </div>
+        <form method="POST" enctype="multipart/form-data" class="product-form">
 
-                <div class="form-group">
-                    <label>Size</label>
-                    <input type="text" name="size" id="edit_size">
-                </div>
+            <div class="form-group">
 
-                <div class="form-group">
-                    <label>Unit</label>
-                    <select name="unit" id="edit_unit">
+                <label>
+                    Product Name
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="text"
+                    name="product_name"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Category
+                    <span class="required">*</span>
+                </label>
+
+                <select name="category" required>
+
+                    <option value="">
+                        Select Category
+                    </option>
+
+                    <?php
+
+                        mysqli_data_seek($categoryOptions, 0);
+
+                        while($cat = mysqli_fetch_assoc($categoryOptions)) {
+
+                        ?>
+
+                            <option
+                                value="<?= htmlspecialchars($cat['category_name']) ?>"
+                            >
+
+                                <?= htmlspecialchars($cat['category_name']) ?>
+
+                            </option>
+
+                        <?php } ?>
+
+                </select>
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Supplier
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="text"
+                    name="supplier_name"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Price
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="number"
+                    step="0.01"
+                    name="price"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>Size</label>
+
+                <input
+                    type="text"
+                    name="size"
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>Unit</label>
+
+                <select name="unit">
+
                     <option value="">Select Unit</option>
+
                     <option value="pc/s">pc/s</option>
                     <option value="kg">kg</option>
                     <option value="L">L</option>
@@ -632,47 +1029,253 @@ if($search){
                     <option value="size">size</option>
                     <option value="inch/s">inch/s</option>
                     <option value="W">W</option>
-                    </select>
-                </div>
 
-                <div class="form-group">
-                    <label>Quantity <span class="required">*</span></label>
-                    <input type="number" name="quantity" id="edit_quantity" required>
-                </div>
+                </select>
 
-                <div class="form-group">
-                    <label>Barcode</label>
-                    <input type="text" name="barcode" id="edit_barcode" readonly>
-                </div>
-
-                <div class="form-group">
-                    <label>Minimum Level <span class="required">*</span></label>
-                    <input type="number" name="minimum_level" id="edit_minimum" required>
-                </div>
-
-                <div class="image-preview full-width">
-                    <img src="" id="currentImage" class="product-img zoomable">
-                    <button style="background:transparent; color: green;" onmouseover="this.style.color='gray'" onmouseout="this.style.color='green'" type="button" class="zoom-btn" onclick="openImageViewer()">⛶</button>
-                </div>
-
-                <div class="form-group full-width">
-                    <label>Change Image</label>
-                    <input type="file" name="image" id="edit_image" accept="image/*">
-                </div>
-
-                <button type="submit" name="update" id="updateBtn" class="full-width" disabled>
-                        Update Product
-                    </button>
-
-                </form>
             </div>
-        </div>
 
-<!-- IMAGE FULLSCREEN VIEWER -->
-<div id="imageViewer" class="image-viewer">
-    <span class="close-viewer">&times;</span>
-    <img id="viewerImg">
+            <div class="form-group">
+
+                <label>Barcode</label>
+
+                <input
+                    type="text"
+                    name="barcode"
+                    id="barcode"
+                    readonly
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Reorder Level
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="number"
+                    name="minimum_level"
+                    value="10"
+                    required
+                >
+
+            </div>
+
+            <div class="image-preview full-width">
+
+                <img
+                    src="placeholder.png"
+                    id="addCurrentImage"
+                    class="product-img zoomable"
+                >
+
+            </div>
+
+            <div class="form-group full-width">
+
+                <label>Choose Image File</label>
+
+                <input
+                    type="file"
+                    name="image"
+                    id="add_image"
+                    accept="image/*"
+                >
+
+            </div>
+
+            <button
+                type="submit"
+                name="save"
+                class="full-width"
+            >
+
+                Save Product
+
+            </button>
+
+        </form>
+
+    </div>
+
 </div>
+
+<!-- =========================================
+     EDIT PRODUCT MODAL
+========================================= -->
+
+<div class="modal" id="editModal">
+
+    <div class="modal-content">
+
+        <span class="close-btn" id="closeEditModal">
+            &times;
+        </span>
+
+        <h2>Edit Product</h2>
+
+        <form method="POST" enctype="multipart/form-data" class="product-form">
+
+            <input
+                type="hidden"
+                name="inventory_id"
+                id="edit_id"
+            >
+
+            <div class="form-group">
+
+                <label>
+                    Product Name
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="text"
+                    name="product_name"
+                    id="edit_name"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Category
+                    <span class="required">*</span>
+                </label>
+
+                <select
+                    name="category"
+                    id="edit_category"
+                    required
+                >
+
+                    <option value="">
+                        Select Category
+                    </option>
+
+                    <?php
+
+                        mysqli_data_seek($categoryOptions, 0);
+
+                        while($cat = mysqli_fetch_assoc($categoryOptions)) {
+
+                        ?>
+
+                            <option
+                                value="<?= htmlspecialchars($cat['category_name']) ?>"
+                            >
+
+                                <?= htmlspecialchars($cat['category_name']) ?>
+
+                            </option>
+
+                        <?php } ?>
+
+                </select>
+
+            </div>
+
+            <div class="form-group">
+
+                <label>
+                    Supplier
+                    <span class="required">*</span>
+                </label>
+
+                <input
+                    type="text"
+                    name="supplier_name"
+                    id="edit_supplier"
+                    required
+                >
+
+            </div>
+
+            <div class="form-group">
+
+                <label>Price</label>
+
+                <input
+                    type="number"
+                    step="0.01"
+                    name="price"
+                    id="edit_price"
+                    required
+                >
+
+            </div>
+
+            
+
+            <div class="form-group">
+
+                <label>Barcode</label>
+
+                <input
+                    type="text"
+                    name="barcode"
+                    id="edit_barcode"
+                    readonly
+                >
+
+            </div>
+
+            <div class="image-preview full-width">
+
+                <img
+                    src=""
+                    id="currentImage"
+                    class="product-img zoomable"
+                >
+
+            </div>
+
+            <div class="form-group full-width">
+
+                <label>Change Image</label>
+
+                <input
+                    type="file"
+                    name="image"
+                    id="edit_image"
+                    accept="image/*"
+                >
+
+            </div>
+
+            <button
+                type="submit"
+                name="update"
+                id="updateBtn"
+                class="full-width"
+                
+            >
+
+                Update Product
+
+            </button>
+
+        </form>
+
+    </div>
+
+</div>
+
+<div id="imageViewer" class="image-viewer">
+
+    <span class="close-viewer">
+        &times;
+    </span>
+
+    <img id="viewerImg">
+
+</div>
+
+
 
 <script>
     // =====================
@@ -714,10 +1317,10 @@ if($search){
     const editName = document.getElementById('edit_name');
     const editCategory = document.getElementById('edit_category');
     const editPrice = document.getElementById('edit_price');
-    const editQuantity = document.getElementById('edit_quantity');
-    const editMinimum = document.getElementById('edit_minimum');
-    const editSize = document.getElementById('edit_size');
-    const editUnit = document.getElementById('edit_unit');
+    const editSupplier = document.getElementById('edit_supplier');
+    
+    
+    
     const editBarcode = document.getElementById('edit_barcode');
     const updateBtn = document.getElementById('updateBtn');
     const editImageInput = document.getElementById('edit_image');
@@ -727,32 +1330,23 @@ if($search){
 
 
     // OPEN EDIT MODAL
-    function openEditModal(id, name, category, price, quantity, minimum, size, unit, barcode, image){
+    function openEditModal( id, name, category, supplier, price, barcode, image ){
         editId.value = id;
         editName.value = name;
         editCategory.value = category;
+        editSupplier.value = supplier;
         editPrice.value = price;
-        editQuantity.value = quantity;
-        editMinimum.value = minimum;
-        editSize.value = size;
-        editUnit.value = unit;
+        
+        
+        
         editBarcode.value = barcode;
 
         currentImage.src = image || 'uploads';
 
         // Save original values
-        originalData = {
-            name: name.trim(),
-            category,
-            price: String(price),
-            quantity: String(quantity),
-            minimum: String(minimum),
-            size: size || "",
-            unit: unit || "",
-            barcode
-        };
+        originalData = { name: name.trim(), category, supplier: supplier, price: String(price), barcode };
 
-        updateBtn.disabled = true;
+        
         editModal.style.display = 'flex';
     }
 
@@ -768,22 +1362,73 @@ if($search){
 
     // CHECK CHANGES
     function checkChanges(){
-        const currentData = {
-            name: editName.value.trim(),
-            category: editCategory.value,
-            price: editPrice.value,
-            quantity: editQuantity.value,
-            minimum: editMinimum.value,
-            size: editSize.value.trim(),
-            unit: editUnit.value
-        };
+        const currentData = { name: editName.value.trim(), category: editCategory.value, supplier: editSupplier.value.trim(), price: editPrice.value };
 
         const changed = Object.keys(originalData).some(key => 
             originalData[key] !== currentData[key]
         );
 
-        updateBtn.disabled = !changed;
+       
     }
+
+
+    /* =====================
+    NO CHANGES DETECTION
+    ===================== */
+
+    document.querySelector('#editModal form')
+
+    .addEventListener('submit', function(e){
+
+        const currentData = {
+
+            name: editName.value.trim(),
+
+            category: editCategory.value,
+
+            supplier: editSupplier.value.trim(),
+
+            price: editPrice.value
+
+
+        };
+
+        const changed = Object.keys(currentData).some(key =>
+
+            originalData[key] !== currentData[key]
+
+        );
+
+        const imageChanged =
+            editImageInput.files.length > 0;
+
+        if(!changed && !imageChanged){
+
+            e.preventDefault();
+
+            editModal.style.display = 'none';
+
+            Swal.fire({
+
+                icon: 'info',
+
+                title: 'No Changes Made',
+
+                text: 'Nothing was updated.',
+
+                timer: 1800,
+
+                showConfirmButton: false,
+
+                background: '#ffffff'
+
+            });
+
+        }
+
+    });
+
+
 
     function updateEditBarcodePreview(){
         const category = editCategory.value;
@@ -804,13 +1449,7 @@ if($search){
 
     // Listen to changes
     [
-        editName,
-        editCategory,
-        editPrice,
-        editQuantity,
-        editMinimum,
-        editSize,
-        editUnit
+        editName, editCategory, editSupplier, editPrice
     ].forEach(input => {
         input.addEventListener('input', checkChanges);
         input.addEventListener('change', checkChanges);
@@ -819,66 +1458,172 @@ if($search){
     // =====================
     // DELETE (SweetAlert)
     // =====================
+    
     function confirmDelete(id){
-        Swal.fire({
-            title: 'Delete Product?',
-            text: "This action cannot be undone!",
-            icon: 'warning',
-            showCancelButton: true,
-            confirmButtonText: 'Yes, delete it',
-            cancelButtonText: 'Cancel'
-        }).then((result) => {
-            if (result.isConfirmed) {
-                fetch(`/POS_Ace_Hardware/admin/products/delete.php?id=${id}`, {
-                method: 'GET',
-                credentials: 'same-origin'
-            })
-            .then(res => res.text())
-            .then(data => {
-                console.log("DELETE RESPONSE:", data);
 
-                if(data.trim() === "Deleted"){
+        Swal.fire({
+
+            title: 'Delete Product?',
+
+            text: 'This action cannot be undone!',
+
+            icon: 'warning',
+
+            showCancelButton: true,
+
+            confirmButtonText: 'Delete',
+
+            cancelButtonText: 'Cancel'
+
+        }).then((result) => {
+
+            if(result.isConfirmed){
+
+                fetch(`products/delete.php?id=${id}`, {
+
+                    method: 'GET'
+
+                })
+
+                .then(response => response.text())
+
+                .then(data => {
+
+                    console.log(data);
+
+                    if(data.trim() === "Deleted"){
+
+                        Swal.fire({
+
+                            icon: 'success',
+
+                            title: 'Deleted Successfully',
+
+                            timer: 1500,
+
+                            showConfirmButton: false
+
+                        }).then(() => {
+
+                            location.reload();
+
+                        });
+
+                    } else {
+
+                        Swal.fire({
+
+                            icon: 'error',
+
+                            title: 'Delete Failed',
+
+                            text: data
+
+                        });
+
+                    }
+
+                })
+
+                .catch(error => {
+
+                    console.error(error);
+
                     Swal.fire({
-                        icon: 'success',
-                        title: 'Deleted!',
-                        timer: 1500,
-                        showConfirmButton: false
-                    }).then(() => location.reload());
-                } else {
-                    Swal.fire("Error", data, "error");
-                }
-            })
-            .catch(err => {
-                console.error(err);
-            });
+
+                        icon: 'error',
+
+                        title: 'Request Failed',
+
+                        text: 'Unable to connect to delete handler.'
+
+                    });
+
+                });
+
             }
+
         });
+
     }
+
+
 
     // =====================
     // FILTER TABLE
     // =====================
+    
     const searchInput = document.getElementById('searchName');
-    const filterSelect = document.getElementById('filterCategory');
-    const tableRows = document.querySelectorAll('table tbody tr');
 
-    function filterTable() {
-        const searchText = searchInput.value.toLowerCase();
-        const filterCategory = filterSelect.value;
+    const filterSelect =
+        document.getElementById('filterCategory');
+
+    const tableRows =
+        document.querySelectorAll('table tbody tr');
+
+    function filterTable(){
+
+        const searchText =
+            searchInput.value.toLowerCase();
+
+        const filterCategory =
+            filterSelect.value;
 
         tableRows.forEach(row => {
-            const name = row.children[2].textContent.toLowerCase();
-            const category = row.children[4].textContent;
 
-            const matchesName = name.includes(searchText);
-            const matchesCategory = filterCategory === "" || category === filterCategory;
+            const name =
+                row.children[2]
+                .textContent
+                .toLowerCase();
 
-            row.style.display = (matchesName && matchesCategory) ? "" : "none";
+            const barcode =
+                row.children[3]
+                .textContent
+                .toLowerCase();
+
+            const category =
+                row.children[4]
+                .textContent;
+
+            const matchesSearch =
+
+                name.includes(searchText)
+
+                ||
+
+                barcode.includes(searchText);
+
+            const matchesCategory =
+
+                filterCategory === ""
+
+                ||
+
+                category === filterCategory;
+
+            row.style.display =
+
+                (matchesSearch && matchesCategory)
+
+                ? ""
+
+                : "none";
+
         });
+
     }
 
-    searchInput.addEventListener('input', filterTable);
-    filterSelect.addEventListener('change', filterTable);
+    searchInput.addEventListener(
+        'input',
+        filterTable
+    );
+
+    filterSelect.addEventListener(
+        'change',
+        filterTable
+    );
+
+
 </script>
 
 <script>

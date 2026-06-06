@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
     header("Location: ../login.php");
@@ -18,6 +19,10 @@ switch($page){
 
     case 'products':
         include "products/index.php";
+        break;
+
+    case 'categories':
+        include "categories.php";
         break;
 
     case 'inventory':

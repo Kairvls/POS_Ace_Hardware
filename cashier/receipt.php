@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 if(!isset($_GET['sale_id'])){
     header("Location: pos.php");
@@ -42,9 +43,22 @@ if(!$sale){
    GET SALE ITEMS
 ========================= */
 $stmt_items = $conn->prepare("
-    SELECT si.*, p.product_name 
+    SELECT 
+    si.*,
+    p.product_name,
+
+    i.barcode,
+    i.size,
+    i.unit
+
     FROM sale_items si
-    JOIN products p ON si.product_id = p.id
+
+    JOIN products p
+    ON si.product_id = p.id
+
+    LEFT JOIN inventory_restock i
+    ON si.inventory_item_id = i.id
+
     WHERE si.sale_id = ?
 ");
 
@@ -143,7 +157,7 @@ p {
     <?php
     $total = 0;
     while($row = $items->fetch_assoc()){
-        $subtotal = $row['price'] * $row['quantity'];
+        $subtotal = $row['price_at_sale'] * $row['quantity'];
         $total += $subtotal;
     ?>
 

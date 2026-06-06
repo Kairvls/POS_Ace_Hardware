@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'cashier'){
     header("Location: ../login.php");
@@ -8,7 +9,34 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'cashier'){
 }
 
 // Fetch products
-$products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
+$products = mysqli_query($conn, "
+
+    SELECT
+
+        inventory_restock.id AS inventory_id,
+
+        inventory_restock.barcode,
+        inventory_restock.size,
+        inventory_restock.unit,
+        inventory_restock.quantity,
+        inventory_restock.price,
+        inventory_restock.image,
+
+        products.id AS product_id,
+        products.product_name
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+    WHERE inventory_restock.quantity > 0
+
+    ORDER BY products.product_name ASC
+
+");
+
+
 ?>
 
 <!DOCTYPE html>
@@ -70,7 +98,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
 
         /* ================= PRODUCTS ================= */
         .products-section {
-            flex: 7;
+            flex: 5;
             background: #ffffff;
             padding: 20px;
             border-radius: 16px;
@@ -173,7 +201,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
 
         /* ================= CART ================= */
         .cart-section {
-            flex: 3;
+            flex: 5;
             background: #ffffff;
             padding: 20px;
             border-radius: 16px;
@@ -369,7 +397,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                                 <tr data-barcode="<?php echo $row['barcode'] ?? ''; ?>">
                                     <td>
                                     <?php if(!empty($row['image'])): ?>
-                                        <img src="../admin/<?= $row['image'] ?>" class="product-img">
+                                        <img src="../admin/<?= htmlspecialchars($row['image']) ?>" class="product-img">
                                     <?php else: ?>
                                         <img src="../admin/uploads/default.png" class="product-img">
                                     <?php endif; ?>
@@ -380,7 +408,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                                     <td><?php echo $row['quantity']; ?></td>
                                     <td>
                                         <form method="POST" action="add_to_cart.php">
-                                            <input type="hidden" name="product_id" value="<?php echo $row['id']; ?>">
+                                            <input type="hidden" name="inventory_id" value="<?php echo $row['inventory_id']; ?>">
                                             <input type="number" name="quantity" value="1" min="1" max="<?php echo $row['quantity']; ?>" style="width:60px;">
                                             <button type="submit">Add</button>
                                         </form>
@@ -418,27 +446,60 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                             $total += $subtotal;
 
                             echo "<tr>
-                                    <td>" . htmlspecialchars($item['name']) . 
-                                        (!empty($item['size']) && !empty($item['unit']) 
-                                            ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
-                                            : "") . 
-                                    "</td>
 
-                                    <td style='display:flex;align-items:center;gap:10px'>
-                                        <button type='button' onclick='changeQty($index, -1)'>-</button>
-                                        <span id='qty-$index'>{$item['quantity']}</span>
-                                        <button type='button' onclick='changeQty($index, 1)'>+</button>
-                                    </td>
+                                <td>" . htmlspecialchars($item['name']) .
 
-                                    <td>₱ ".number_format($subtotal,2)."</td>
+                                    (!empty($item['size']) && !empty($item['unit'])
 
-                                    <td>
-                                        <button class='btn-red' type='button' onclick='removeItem(".$index.")' 
-                                            >
-                                            Remove
-                                        </button>
-                                    </td>
-                                </tr>";
+                                        ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")"
+
+                                        : "") .
+
+                                "</td>
+
+                                <td style='display:flex;align-items:center;gap:10px'>
+
+                                    <button
+                                        type='button'
+                                        onclick='changeQty(" . $index . ", -1)'
+                                    >
+                                        -
+                                    </button>
+
+                                    <span id='qty-" . $index . "'>
+
+                                        " . $item['quantity'] . "
+
+                                    </span>
+
+                                    <button
+                                        type='button'
+                                        onclick='changeQty(" . $index . ", 1)'
+                                    >
+                                        +
+                                    </button>
+
+                                </td>
+
+                                <td>
+
+                                    ₱ " . number_format($subtotal,2) . "
+
+                                </td>
+
+                                <td>
+
+                                    <button
+                                        class='btn-red'
+                                        type='button'
+                                        onclick='removeItem(" . $index . ")'
+                                    >
+                                        Remove
+                                    </button>
+
+                                </td>
+
+                            </tr>";
                         }
 
                         echo "</tbody></table>";
@@ -455,7 +516,12 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                 <div class="checkout-box">
                     <form id="checkoutForm">
                         <!-- MODE OF PAYMENT -->
-                                <select name="payment_method" id="payment_method" required>
+                                
+                        <input type="number" name="payment" id="payment" placeholder="Enter payment" required>
+                        <div class="cart-total" id="changeDisplay">
+                            Change: ₱ 0.00
+                        </div>
+                        <select name="payment_method" id="payment_method" required style="appearance: none; cursor: pointer;">
                                     <option value="">Select Payment Method</option>
                                     <option value="cash">💵 Cash</option>
                                     <option value="gcash">📱 GCash</option>
@@ -463,7 +529,6 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                                     <option value="bdo">🏦 BDO</option>
                                     <option value="pnb">🏦 PNB</option>
                                 </select>
-                        <input type="number" name="payment" id="payment" placeholder="Enter payment" required>
                         <button type="submit" style="width:100%;">Checkout</button>
                     </form>
                 </div>
@@ -512,7 +577,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
         const filter = input.value.toLowerCase().trim();
 
         rows.forEach(row => {
-            const nameCell = row.cells[0].textContent.toLowerCase();
+            const nameCell = row.cells[1].textContent.toLowerCase();
             const barcodeCell = row.dataset.barcode ? row.dataset.barcode.toLowerCase() : '';
 
             if (
@@ -552,81 +617,207 @@ let lastKeyTime = Date.now();
    OPEN CAMERA
 ========================= */
 openScanner.addEventListener("click", function () {
+
     scannerContainer.style.display = "block";
 
-    if (scannerRunning) return;
+    if(scannerRunning) return;
 
-    // wait for camera to load then inject laser
+    // laser line
     setTimeout(() => {
+
         const scanner = document.getElementById("scanner");
 
-        // avoid duplicate laser
-        if (!document.querySelector(".scanner-laser")) {
+        if(!document.querySelector(".scanner-laser")){
+
             const laser = document.createElement("div");
+
             laser.classList.add("scanner-laser");
+
             scanner.appendChild(laser);
+
         }
 
-    }, 500);
+    }, 300);
 
     Quagga.init({
+
         inputStream: {
+
             name: "Live",
+
             type: "LiveStream",
+
             target: scannerTarget,
+
             constraints: {
+
+                facingMode: "environment",
+
+                width: 600,
+                height: 720,
+
                 facingMode: "environment"
+
             }
+
         },
+
+        locator: {
+
+            patchSize: "medium",
+
+            halfSample: true
+
+        },
+
+        numOfWorkers: navigator.hardwareConcurrency || 4,
+
+        frequency: 15,
+
+        locate: true,
+
         decoder: {
+
             readers: [
-                "code_128_reader" // 🔥 IMPORTANT (your format)
-            ]
-        },
-        locate: true
-    }, function (err) {
-        if (err) {
+
+                "code_39_reader",
+                "code_128_reader",
+                "ean_reader",
+                "ean_8_reader",
+                "upc_reader",
+                "upc_e_reader"
+
+            ],
+
+            multiple: false
+
+        }
+
+    }, function(err){
+
+        if(err){
+
             console.error(err);
+
             alert("Camera error");
+
             return;
+
         }
 
         Quagga.start();
+
         scannerRunning = true;
+
+        // 🔥 FORCE AUTOFOCUS AFTER CAMERA STARTS
+        setTimeout(() => {
+
+            const track =
+                Quagga.CameraAccess.getActiveTrack();
+
+            if(track){
+
+                track.applyConstraints({
+
+                    advanced: [
+
+                        { focusMode: "continuous" },
+                        { torch: false }
+
+                    ]
+
+                }).catch(err => console.log(err));
+
+            }
+
+        }, 500);
+
     });
+
 });
 
-Quagga.onProcessed(function () {
-    const video = document.querySelector("#scanner video");
+/* =========================
+   VIDEO QUALITY FIX
+========================= */
+Quagga.onProcessed(function(){
 
-    if (video) {
+    const video =
+        document.querySelector("#scanner video");
+
+    if(video){
+
         video.style.width = "100%";
         video.style.height = "100%";
-        video.style.objectFit = "cover"; // IMPORTANT for clean POS look
+        video.style.objectFit = "cover";
         video.style.borderRadius = "12px";
+
     }
+
 });
 
 /* =========================
    CAMERA SCAN DETECT
 ========================= */
 Quagga.onDetected(function(result){
+
+    if(!result.codeResult){
+        return;
+    }
+
     const code = result.codeResult.code;
-    
 
-    // 🔥 prevent duplicate fast scans
-    if(scanCooldown || code === lastScan) return;
+    console.log("SCANNED:", code);
 
-    lastScan = code;
+    // =====================================
+    // FILTER INVALID SCANS
+    // =====================================
+
+    const validBarcodePattern =
+    /^[A-Z]{3,5}-[A-Z]{3,5}-\d{3}$/;
+
+    if(!validBarcodePattern.test(code)){
+
+        console.log("INVALID:", code);
+
+        return;
+    }
+
+    let error = 0;
+
+    if(result.codeResult.decodedCodes){
+
+        const errors =
+            result.codeResult.decodedCodes
+            .filter(x => x.error !== undefined)
+            .map(x => x.error);
+
+        error =
+            errors.reduce((a,b) => a+b, 0)
+            / errors.length;
+    }
+
+    if(error > 0.80){
+        return;
+    }
+
+    if(scanCooldown){
+        return;
+    }
+
     scanCooldown = true;
+
+    navigator.vibrate?.(50);
+
+    playBeep();
 
     processScan(code);
 
     setTimeout(() => {
-        scanCooldown = false;
-    }, 100);
 
-    
+        scanCooldown = false;
+
+    }, 800);
+
 });
 
 /* =========================
@@ -640,12 +831,21 @@ function processScan(code){
     })
     .then(res => res.json())
     .then(data => {
+
+        console.log("SCAN RESPONSE:", data);
+
         if(data.success){
-            playBeep();
+
             updateCartUI();
+
         } else {
-            console.log(data.error);
+
+            alert(data.error || "Scan failed");
+
+            console.log(data);
+
         }
+
     })
     .catch(err => console.error("Scan error:", err));
 }
@@ -741,10 +941,16 @@ function playBeep(){
 /* =========================
    ALWAYS READY INPUT (POS FEEL)
 ========================= */
-setInterval(() => {
-    const input = document.getElementById("barcode");
-    if(input) input.focus();
-}, 300);
+function focusBarcodeInput(){
+
+    const input = document.getElementById("barcodes");
+
+    if(input){
+
+        input.focus();
+
+    }
+}
 
 function changeQty(index, change){
     fetch('update_cart_qty.php', {
@@ -756,7 +962,10 @@ function changeQty(index, change){
     .then(data => {
         if(data.success){
             updateCartUI();
+            
             playBeep(); // optional 🔥 POS feel
+
+            focusBarcodeInput();
         }
     });
 }
@@ -767,7 +976,13 @@ function removeItem(index){
         headers: {'Content-Type': 'application/x-www-form-urlencoded'},
         body: 'index=' + index + '&change=-999'
     })
-    .then(()=> updateCartUI());
+    .then(() => {
+
+        updateCartUI();
+
+        focusBarcodeInput();
+
+    });
 }
 
 </script>
@@ -780,6 +995,28 @@ toggleBtn.addEventListener('click', () => {
     sidebar.classList.toggle('collapsed');
     document.body.classList.toggle('sidebar-collapsed');
 });
+</script>
+
+
+<script>
+    const paymentInput = document.getElementById('payment');
+
+    paymentInput.addEventListener('input', () => {
+
+        const totalText = document.querySelector('.cart-total')
+            .innerText
+            .replace('Total: ₱', '')
+            .replace(',', '');
+
+        const total = parseFloat(totalText) || 0;
+
+        const payment = parseFloat(paymentInput.value) || 0;
+
+        const change = payment - total;
+
+        document.getElementById('changeDisplay').innerHTML =
+            "Change: ₱ " + change.toFixed(2);
+    });
 </script>
 
 

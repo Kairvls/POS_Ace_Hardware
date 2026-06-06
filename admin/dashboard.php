@@ -1,4 +1,5 @@
 <?php
+/** @var mysqli $conn */
 $product_count = mysqli_fetch_assoc(
     mysqli_query($conn, "SELECT COUNT(*) as total FROM products")
 )['total'] ?? 0;
@@ -21,12 +22,32 @@ $monthly_sales = mysqli_fetch_assoc(
 )['total'] ?? 0;
 
 $low_stock_query = mysqli_query($conn, "
-    SELECT product_name, quantity 
-    FROM products 
-    WHERE quantity <= minimum_level
-    ORDER BY quantity ASC
+
+    SELECT
+
+        products.product_name,
+
+        SUM(inventory_restock.quantity) AS total_stock,
+
+        MAX(inventory_restock.reorder_level) AS reorder_level
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+    GROUP BY products.id
+
+    HAVING total_stock <= reorder_level
+
+    ORDER BY total_stock ASC
+
     LIMIT 5
+
 ");
+
+
+
 $low_stock_count = mysqli_num_rows($low_stock_query);
 
 $monthly_totals = [];

@@ -1,8 +1,8 @@
 <?php
 $host = "localhost";
 $user = "root";
-$password = "kent12345678";
-$database = "acehardware";
+$password = "kaisuan";
+$database = "hardware_pos_system";
 
 $conn = mysqli_connect($host, $user, $password, $database);
 

@@ -1,4 +1,5 @@
 <?php
+/** @var mysqli $conn */
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
     header("Location: ../login.php");
     exit();
@@ -23,17 +24,51 @@ $monthly_total = mysqli_fetch_assoc($monthly_query)['total'] ?? 0;
 
 // INVENTORY STATUS
 $inventory_query = mysqli_query($conn, "
-    SELECT COUNT(*) as total_products,
-    SUM(quantity) as total_stock
+
+    SELECT
+
+        COUNT(DISTINCT products.id) as total_products,
+
+        IFNULL(SUM(inventory_restock.quantity),0) as total_stock
+
     FROM products
+
+    LEFT JOIN inventory_restock
+    ON products.id = inventory_restock.product_id
+
 ");
 $inventory = mysqli_fetch_assoc($inventory_query);
 
 // LOW STOCK COUNT
 $low_stock_query = mysqli_query($conn, "
+
     SELECT COUNT(*) as low_stock
-    FROM products
-    WHERE quantity <= minimum_level
+
+    FROM (
+
+        
+        SELECT
+
+            products.id,
+
+            SUM(inventory_restock.quantity) AS total_stock,
+
+            MAX(inventory_restock.reorder_level) AS reorder_level
+
+        FROM inventory_restock
+
+        INNER JOIN products
+        ON products.id = inventory_restock.product_id
+
+        GROUP BY products.id
+
+        HAVING
+        total_stock <= reorder_level
+
+
+
+    ) AS low_stock_table
+
 ");
 $low_stock = mysqli_fetch_assoc($low_stock_query)['low_stock'] ?? 0;
 
@@ -56,15 +91,42 @@ $yearly = mysqli_fetch_assoc(mysqli_query($conn,"
 
 // Inventory Value
 $inventory_value = mysqli_fetch_assoc(mysqli_query($conn,"
-    SELECT IFNULL(SUM(price * quantity),0) as total
-    FROM products
+
+    SELECT
+
+        IFNULL(SUM(inventory_restock.price * inventory_restock.quantity),0) as total
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
 "))['total'];
 
 // Out of Stock
 $out_of_stock = mysqli_fetch_assoc(mysqli_query($conn,"
+
     SELECT COUNT(*) as total
-    FROM products
-    WHERE quantity=0
+
+    FROM (
+
+        SELECT
+
+            products.id,
+
+            IFNULL(SUM(inventory_restock.quantity),0) AS total_stock
+
+        FROM products
+
+        LEFT JOIN inventory_restock
+        ON products.id = inventory_restock.product_id
+
+        GROUP BY products.id
+
+        HAVING total_stock <= 0
+
+    ) AS out_stock_table
+
 "))['total'];
 
 
@@ -113,8 +175,35 @@ $cashier_perf = mysqli_query($conn,"
 /* ========================
    INVENTORY TABLE
 ======================== */
-$inventory_table = mysqli_query($conn,"
-    SELECT * FROM products
+$inventory_table = mysqli_query($conn, "
+
+    
+
+    SELECT
+
+        products.product_name,
+
+        inventory_restock.price,
+
+        inventory_restock.reorder_level,
+
+        categories.category_name,
+
+        inventory_restock.quantity AS total_stock
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+    LEFT JOIN categories
+    ON inventory_restock.category_id = categories.id
+
+    ORDER BY products.product_name ASC
+
+
+
+
 ");
 
 /* =========================
@@ -123,19 +212,7 @@ $inventory_table = mysqli_query($conn,"
 $search = $_GET['search'] ?? '';
 $search = mysqli_real_escape_string($conn, $search);
 
-if($search){
-    $products = mysqli_query($conn, "
-        SELECT * FROM products 
-        WHERE product_name LIKE '%$search%' 
-        OR barcode LIKE '%$search%'
-        ORDER BY id DESC
-    ");
-} else {
-    $products = mysqli_query($conn, "
-        SELECT * FROM products 
-        ORDER BY id DESC
-    ");
-}
+
 ?>
 
 <!DOCTYPE html>
@@ -619,11 +696,11 @@ document.addEventListener("DOMContentLoaded", () => {
                 <th>Stock</th>
             </tr>
             <?php while($row=mysqli_fetch_assoc($inventory_table)): ?>
-            <tr class="<?php echo ($row['quantity'] <= $row['minimum_level']) ? 'low-stock' : ''; ?>">
+            <tr class="<?php echo ($row['total_stock'] <= $row['reorder_level']) ? 'low-stock' : ''; ?>">
                 <td><?php echo $row['product_name']; ?></td>
-                <td><?php echo $row['category']; ?></td>
+                <td><?php echo $row['category_name']; ?></td>
                 <td>₱ <?php echo number_format($row['price'],2); ?></td>
-                <td><?php echo $row['quantity']; ?></td>
+                <td><?php echo $row['total_stock']; ?></td>
             </tr>
             <?php endwhile; ?>
         </table>
