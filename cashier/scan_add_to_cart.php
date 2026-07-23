@@ -41,11 +41,11 @@ if(isset($_POST['barcode'])){
 
         inventory_restock.id AS inventory_id,
 
-        inventory_restock.barcode,
+        products.barcode,
         inventory_restock.quantity AS stock,
-        inventory_restock.size,
-        inventory_restock.unit,
-        inventory_restock.price,
+        products.size,
+        products.unit,
+        products.final_price AS price,
 
         products.id AS product_id,
         products.product_name
@@ -58,7 +58,7 @@ if(isset($_POST['barcode'])){
     WHERE
     REPLACE(
         REPLACE(
-            UPPER(inventory_restock.barcode),
+            UPPER(products.barcode),
             '-',
             ''
         ),

@@ -29,16 +29,19 @@ $low_stock_query = mysqli_query($conn, "
 
         SUM(inventory_restock.quantity) AS total_stock,
 
-        MAX(inventory_restock.reorder_level) AS reorder_level
+        products.reorder_level
 
     FROM inventory_restock
 
     INNER JOIN products
     ON inventory_restock.product_id = products.id
 
-    GROUP BY products.id
+    GROUP BY
+        products.id,
+        products.product_name,
+        products.reorder_level
 
-    HAVING total_stock <= reorder_level
+    HAVING total_stock <= products.reorder_level
 
     ORDER BY total_stock ASC
 

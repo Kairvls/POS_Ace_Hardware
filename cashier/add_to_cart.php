@@ -38,13 +38,13 @@ if(isset($_POST['inventory_id'], $_POST['quantity'])){
 
             inventory_restock.quantity AS stock,
 
-            inventory_restock.barcode,
+            products.barcode,
 
-            inventory_restock.size,
+            products.size,
 
-            inventory_restock.unit,
+            products.unit,
 
-            inventory_restock.price,
+            products.final_price AS price,
 
             products.id AS product_id,
 

@@ -56,24 +56,12 @@ $add_quantity = intval(
     $_POST['add_quantity'] ?? 0
 );
 
-$size = mysqli_real_escape_string(
+$expiry_date = mysqli_real_escape_string(
 
     $conn,
 
-    trim($_POST['size'] ?? '')
+    trim($_POST['expiry_date'] ?? '')
 
-);
-
-$unit = mysqli_real_escape_string(
-
-    $conn,
-
-    trim($_POST['unit'] ?? '')
-
-);
-
-$reorder_level = intval(
-    $_POST['reorder_level'] ?? 0
 );
 
 /* =========================================
@@ -110,25 +98,15 @@ if(mysqli_num_rows($check) <= 0){
 
 $current = mysqli_fetch_assoc($check);
 
-$currentSize = trim($current['size']);
-$currentUnit = trim($current['unit']);
-$currentReorderLevel = intval($current['reorder_level']);
-
 /* =========================================
    CHANGE DETECTION
 ========================================= */
 
-$hasSizeChanged =
-    $size !== $currentSize;
-
-$hasUnitChanged =
-    $unit !== $currentUnit;
-
 $hasQuantityAdded =
     $add_quantity > 0;
 
-$hasReorderChanged =
-    $reorder_level !== $currentReorderLevel;
+$hasExpiryChanged =
+    trim($expiry_date) !== trim($current['expiry_date'] ?? '');
 
 /* =========================================
    NO CHANGES
@@ -136,10 +114,8 @@ $hasReorderChanged =
 
 if(
 
-    !$hasSizeChanged &&
-    !$hasUnitChanged &&
     !$hasQuantityAdded &&
-    !$hasReorderChanged
+    !$hasExpiryChanged
 
 ){
 
@@ -159,6 +135,11 @@ if(
 
 $safeQuantity = max(0, $add_quantity);
 
+$expiryValue =
+    $expiry_date !== ''
+        ? "'$expiry_date'"
+        : 'NULL';
+
 /* =========================================
    UPDATE INVENTORY
 ========================================= */
@@ -170,9 +151,7 @@ $update = mysqli_query($conn, "
     SET
 
         quantity = quantity + $safeQuantity,
-        size = '$size',
-        unit = '$unit',
-        reorder_level = '$reorder_level'
+        expiry_date = $expiryValue
 
     WHERE id = $inventory_id
 
@@ -222,7 +201,7 @@ echo json_encode([
 
     'message' => $hasQuantityAdded
         ? 'Stock updated successfully'
-        : 'Inventory details updated successfully'
+        : 'Expiry date updated successfully'
 
 ]);
 ?>

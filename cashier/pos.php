@@ -15,12 +15,12 @@ $products = mysqli_query($conn, "
 
         inventory_restock.id AS inventory_id,
 
-        inventory_restock.barcode,
-        inventory_restock.size,
-        inventory_restock.unit,
+        products.barcode,
+        products.size,
+        products.unit,
         inventory_restock.quantity,
-        inventory_restock.price,
-        inventory_restock.image,
+        products.final_price AS price,
+        products.image,
 
         products.id AS product_id,
         products.product_name

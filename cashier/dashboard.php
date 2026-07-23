@@ -106,7 +106,7 @@ $low_stock_count = mysqli_num_rows(mysqli_query($conn, "
 
         SUM(i.quantity) AS total_stock,
 
-        MAX(i.reorder_level) AS reorder_level
+        MAX(p.reorder_level) AS reorder_level
 
     FROM products p
 

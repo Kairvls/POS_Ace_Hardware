@@ -1,7 +1,11 @@
 <?php
 /** @var mysqli $conn */
 
-if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
+if(
+    !isset($_SESSION['role'])
+    ||
+    $_SESSION['role'] != 'admin'
+){
     header("Location: ../login.php");
     exit();
 }
@@ -9,101 +13,106 @@ if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
 /* =========================================
    SEARCH
 ========================================= */
+
 $search = $_GET['search'] ?? '';
-$search = mysqli_real_escape_string($conn, $search);
+
+$search = mysqli_real_escape_string(
+    $conn,
+    $search
+);
 
 /* =========================================
    FETCH INVENTORY DATA
 ========================================= */
+
+$query = "
+
+    SELECT
+
+        inventory_restock.id AS inventory_id,
+
+        inventory_restock.quantity,
+        inventory_restock.expiry_date,
+        inventory_restock.restocked_at,
+
+        products.id AS product_id,
+        products.product_name,
+        products.barcode,
+        products.reorder_level
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+";
+
+/* =========================================
+   SEARCH FILTER
+========================================= */
+
 if($search){
 
-    $products = mysqli_query($conn, "
-
-        SELECT
-
-            inventory_restock.id AS inventory_id,
-
-            inventory_restock.barcode,
-            inventory_restock.size,
-            inventory_restock.unit,
-            inventory_restock.quantity,
-
-            products.id AS product_id,
-            products.product_name,
-            
-            inventory_restock.reorder_level,
-            
-
-            categories.category_name
-
-        FROM inventory_restock
-
-        INNER JOIN products
-        ON inventory_restock.product_id = products.id
-
-        LEFT JOIN categories 
-        ON inventory_restock.category_id = categories.id
+    $query .= "
 
         WHERE
+
             products.product_name LIKE '%$search%'
-            OR inventory_restock.barcode LIKE '%$search%'
+            OR products.barcode LIKE '%$search%'
 
-        ORDER BY inventory_restock.quantity ASC
-
-    ");
-
-} else {
-
-    $products = mysqli_query($conn, "
-
-        SELECT
-
-            inventory_restock.id AS inventory_id,
-
-            inventory_restock.barcode,
-            inventory_restock.size,
-            inventory_restock.unit,
-            inventory_restock.quantity,
-
-            
-            products.id AS product_id,
-            products.product_name,
-
-            inventory_restock.price,
-            inventory_restock.reorder_level,
-            inventory_restock.image,
-
-
-
-            categories.category_name
-
-        FROM inventory_restock
-
-        INNER JOIN products
-        ON inventory_restock.product_id = products.id
-
-        LEFT JOIN categories 
-        ON inventory_restock.category_id = categories.id
-
-        ORDER BY inventory_restock.quantity ASC
-
-    ");
+    ";
 }
+
+/* =========================================
+   ORDERING
+========================================= */
+
+$query .= "
+
+    ORDER BY
+
+        CASE
+
+            WHEN inventory_restock.quantity <= 0 THEN 1
+
+            WHEN inventory_restock.quantity <= products.reorder_level THEN 2
+
+            ELSE 3
+
+        END,
+
+        inventory_restock.quantity ASC,
+
+        products.product_name ASC
+
+";
+
+$products = mysqli_query(
+    $conn,
+    $query
+);
 
 /* =========================================
    TOTAL PRODUCTS
 ========================================= */
-$total_products = mysqli_fetch_assoc(mysqli_query($conn, "
+
+$total_products_query = mysqli_query($conn, "
 
     SELECT COUNT(*) AS total
+
     FROM products
 
-"))['total'] ?? 0;
+");
+
+$total_products = mysqli_fetch_assoc(
+    $total_products_query
+)['total'] ?? 0;
 
 /* =========================================
    LOW STOCK
 ========================================= */
-$low_stock = mysqli_fetch_assoc(mysqli_query($conn, "
+
+$low_stock_query = mysqli_query($conn, "
 
     SELECT COUNT(*) AS total
 
@@ -115,35 +124,44 @@ $low_stock = mysqli_fetch_assoc(mysqli_query($conn, "
 
             SUM(inventory_restock.quantity) AS total_stock,
 
-            MAX(inventory_restock.reorder_level) AS reorder_level
+            MAX(products.reorder_level) AS reorder_level
 
-        FROM inventory_restock
+        FROM products
 
-        INNER JOIN products
-        ON inventory_restock.product_id = products.id
+        INNER JOIN inventory_restock
+        ON products.id = inventory_restock.product_id
 
-        GROUP BY products.id
+        GROUP BY
+            products.id,
+            products.reorder_level
 
         HAVING
+
             total_stock <= reorder_level
             AND total_stock > 0
 
     ) AS low_stock_table
 
-"))['total'] ?? 0;
+");
 
+$low_stock = mysqli_fetch_assoc(
+    $low_stock_query
+)['total'] ?? 0;
 
 /* =========================================
    OUT OF STOCK
 ========================================= */
-$out_stock = mysqli_fetch_assoc(mysqli_query($conn, "
+
+$out_stock_query = mysqli_query($conn, "
 
     SELECT COUNT(*) AS total
 
     FROM (
 
         SELECT
+
             products.id,
+
             SUM(inventory_restock.quantity) AS total_stock
 
         FROM products
@@ -157,7 +175,55 @@ $out_stock = mysqli_fetch_assoc(mysqli_query($conn, "
 
     ) AS out_stock_table
 
-"))['total'] ?? 0;
+");
+
+$out_stock = mysqli_fetch_assoc(
+    $out_stock_query
+)['total'] ?? 0;
+
+/* =========================================
+   EXPIRED PRODUCTS
+========================================= */
+
+$expired_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM inventory_restock
+
+    WHERE
+
+        expiry_date IS NOT NULL
+        AND expiry_date < CURDATE()
+
+");
+
+$expired_products = mysqli_fetch_assoc(
+    $expired_query
+)['total'] ?? 0;
+
+/* =========================================
+   NEAR EXPIRY PRODUCTS
+========================================= */
+
+$near_expiry_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM inventory_restock
+
+    WHERE
+
+        expiry_date IS NOT NULL
+
+        AND expiry_date BETWEEN CURDATE()
+        AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+
+");
+
+$near_expiry_products = mysqli_fetch_assoc(
+    $near_expiry_query
+)['total'] ?? 0;
 
 ?>
 
@@ -633,201 +699,325 @@ $out_stock = mysqli_fetch_assoc(mysqli_query($conn, "
 
     
 
-    <!-- Products Table -->
-     <div class="table-container">
+    <!-- =========================================
+     INVENTORY TABLE
+========================================= -->
+
+<div class="table-container">
+
     <table>
+
         <thead>
+
             <tr>
-                <th>ID</th>
+
                 <th>Product Name</th>
                 <th>Barcode</th>
-                <th>Size</th> 
-                <th>Unit</th>
-                <th>Category</th>
                 <th>Stock</th>
-                <th>Reorder Level</th>
+                <th>Expiry Date</th>
                 <th>Status</th>
                 <th>Action</th>
+
             </tr>
+
         </thead>
+
         <tbody>
-            <?php while($row = mysqli_fetch_assoc($products)):
-                $status = "Normal";
-                $class = "normal";
 
-                if(
+        <?php while($row = mysqli_fetch_assoc($products)):
 
-                    $row['quantity'] <= ($row['reorder_level'] + 3)
-                    &&
-                    $row['quantity'] > 0
+            $status = "Normal";
+            $class = "normal";
 
-                ) {
+            if(
 
-                    $status = "Low Stock";
+                $row['quantity'] <= ($row['reorder_level'] + 3)
+                &&
+                $row['quantity'] > 0
 
-                    $class = "low";
+            ){
 
-                }
-                if($row['quantity'] == 0){
-                    $status = "Out of Stock";
+                $status = "Low Stock";
+
+                $class = "low";
+            }
+
+            if($row['quantity'] <= 0){
+
+                $status = "Out of Stock";
+
+                $class = "critical";
+            }
+
+            $expiryLabel = "";
+
+            if(!empty($row['expiry_date'])){
+
+                $today = strtotime(date("Y-m-d"));
+
+                $expiry = strtotime($row['expiry_date']);
+
+                $daysLeft = ($expiry - $today) / 86400;
+
+                if($daysLeft < 0){
+
+                    $expiryLabel = "Expired";
+
                     $class = "critical";
+
+                    $status = "Expired";
+
+                } elseif($daysLeft <= 15){
+
+                    $expiryLabel = "Near Expiry";
                 }
-            ?>
-            <tr class="<?php echo $class; ?>">
-                <td><?php echo $row['product_id']; ?></td>
-                <td><?php echo $row['product_name']; ?></td>
-                <td><?php echo $row['barcode']; ?></td>
-                <td><?php echo $row['size']; ?></td> 
-                <td><?php echo $row['unit']; ?></td>
-                <td><?php echo $row['category_name']; ?></td>
-                <td><?php echo $row['quantity']; ?></td>
-                <td><?php echo $row['reorder_level']; ?></td>
-                <td><span class="badge <?php echo $class; ?>"><?php echo $status; ?></span></td>
-                <td>
-                    <button class="btn restock-btn">Update</button>
-                </td>
-            </tr>
-            <?php endwhile; ?>
-        </tbody>
-    </table>
-    </div>
+            }
 
-    <!-- Restock Modal -->
+        ?>
 
-   
-    <!-- =========================================
-        UPDATE INVENTORY MODAL
-    ========================================= -->
+        <tr class="<?= $class; ?>">
 
-    <div class="modal" id="restockModal">
+            <!-- PRODUCT -->
 
-        <div class="modal-content modern-modal">
+            <td>
 
-            <!-- CLOSE -->
-            <span
-                class="close-btn"
-                id="closeRestockModal"
-            >
-                &times;
-            </span>
+                <?= htmlspecialchars($row['product_name']); ?>
 
-            <!-- HEADER -->
-            <div class="modal-header">
+            </td>
 
-                <h2>
-                    Update Inventory
-                </h2>
+            <!-- BARCODE -->
 
-                <p id="restockProductName"></p>
+            <td>
 
-            </div>
+                <?= htmlspecialchars($row['barcode']); ?>
 
-            <!-- STOCK CARD -->
-            <div class="stock-card">
+            </td>
 
-                <span>Current Stock</span>
+            <!-- STOCK -->
 
-                <h1 id="restockCurrentStock">0</h1>
+            <td>
 
-            </div>
+                <?= $row['quantity']; ?>
 
-            <!-- FORM -->
-            <form id="restockForm">
+            </td>
 
-                <!-- HIDDEN -->
-                <input
-                    type="hidden"
-                    name="inventory_id"
-                    id="restockProductId"
-                >
+            <!-- EXPIRY -->
 
-                <!-- GRID -->
-                <div class="form-grid">
+            <td>
 
-                    <!-- SIZE -->
-                    <div class="form-group">
+                <?php if(!empty($row['expiry_date'])): ?>
 
-                        <label>Size</label>
+                    <?= date("F j, Y", strtotime($row['expiry_date'])); ?>
 
-                        <input
-                            type="text"
-                            name="size"
-                            id="restockSize"
-                            class="input-field"
-                            placeholder="Enter Size"
-                        >
+                    <?php if($expiryLabel): ?>
 
-                    </div>
+                        <br>
 
-                    <!-- UNIT -->
-                    <div class="form-group">
+                        <small style="color:#dc2626;">
 
-                        <label>Unit</label>
+                            <?= $expiryLabel; ?>
 
-                        <select
-                            name="unit"
-                            id="restockUnit"
-                            class="input-field"
-                        >
+                        </small>
 
-                            <option value="">Select Unit</option>
+                    <?php endif; ?>
 
-                            <option value="pc/s">pc/s</option>
-                            <option value="kg">kg</option>
-                            <option value="L">L</option>
-                            <option value="M">M</option>
-                            <option value="box/s">box/s</option>
-                            <option value="pack/s">pack/s</option>
-                            <option value="size">size</option>
-                            <option value="inch/s">inch/s</option>
-                            <option value="W">W</option>
+                <?php else: ?>
 
-                        </select>
+                    N/A
 
-                    </div>
+                <?php endif; ?>
 
-                    <!-- ADD -->
-                    <div class="form-group">
+            </td>
 
-                        <label>Add Quantity</label>
+            <!-- STATUS -->
 
-                        <input type="number" name="add_quantity" id="addQuantity" class="input-field" placeholder="e.g. (5)" min="1" >
+            <td>
 
-                    </div>
+                <span class="badge <?= $class; ?>">
 
-                    <div class="form-group">
+                    <?= $status; ?>
 
-                        <label>Reorder Level</label>
+                </span>
 
-                        <input
-                            type="number"
-                            name="reorder_level"
-                            id="restockReorderLevel"
-                            class="input-field"
-                            placeholder="Enter Reorder Level"
-                            min="0"
-                        >
+            </td>
 
-                    </div>
+            <!-- ACTION -->
 
-                </div>
+            <td>
 
-                <!-- BUTTON -->
                 <button
-                    type="submit"
-                    class="confirm-btn modern-btn"
-                    style="background: transparent; border: 1px solid gray; color: black;"
+
+                    class="btn restock-btn"
+
+                    data-id="<?= $row['inventory_id']; ?>"
+
+                    data-name="<?= htmlspecialchars($row['product_name']); ?>"
+
+                    data-stock="<?= $row['quantity']; ?>"
+
+                    data-expiry="<?= $row['expiry_date']; ?>"
+
                 >
 
-                    Confirm Update
+                    Update
 
                 </button>
 
-            </form>
+            </td>
+
+        </tr>
+
+        <?php endwhile; ?>
+
+        </tbody>
+
+    </table>
+
+</div>
+
+<!-- =========================================
+     UPDATE INVENTORY MODAL
+========================================= -->
+
+<div class="modal" id="restockModal">
+
+    <div class="modal-content modern-modal">
+
+        <span
+
+            class="close-btn"
+
+            id="closeRestockModal"
+
+        >
+
+            &times;
+
+        </span>
+
+        <div class="modal-header">
+
+            <h2>
+
+                Update Inventory
+
+            </h2>
+
+            <p id="restockProductName"></p>
 
         </div>
 
+        <!-- CURRENT STOCK -->
+
+        <div class="stock-card">
+
+            <span>
+
+                Current Stock
+
+            </span>
+
+            <h1 id="restockCurrentStock">
+
+                0
+
+            </h1>
+
+        </div>
+
+        <!-- FORM -->
+
+        <form id="restockForm">
+
+            <input
+
+                type="hidden"
+
+                name="inventory_id"
+
+                id="restockProductId"
+
+            >
+
+            <div class="form-grid">
+
+                <!-- RESTOCK -->
+
+                <div class="form-group">
+
+                    <label>
+
+                        Restock Quantity
+
+                    </label>
+
+                    <input
+
+                        type="number"
+
+                        name="add_quantity"
+
+                        id="addQuantity"
+
+                        class="input-field"
+
+                        placeholder="Enter Quantity"
+
+                        min="1"
+
+                        
+                    >
+
+                </div>
+
+                <!-- EXPIRY -->
+
+                <div class="form-group">
+
+                    <label>
+
+                        Expiry Date
+
+                    </label>
+
+                    <input
+
+                        type="date"
+
+                        name="expiry_date"
+
+                        id="expiryDate"
+
+                        class="input-field"
+
+                    >
+
+                </div>
+
+            </div>
+
+            <button
+
+                type="submit"
+
+                class="confirm-btn modern-btn"
+
+                style="
+                    background:#991b1b;
+                    border:none;
+                    color:white;
+                "
+            >
+
+                Confirm Update
+
+            </button>
+
+        </form>
+
     </div>
+
+</div>
 
 <!-- SWEET ALERT -->
 <script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
@@ -1193,7 +1383,7 @@ $out_stock = mysqli_fetch_assoc(mysqli_query($conn, "
 
 const searchInput = document.getElementById('searchInput');
 
-searchInput.addEventListener('keyup', function() {
+searchInput.addEventListener('keyup', function(){
 
     const filter = searchInput.value.toLowerCase();
 
@@ -1204,27 +1394,33 @@ searchInput.addEventListener('keyup', function() {
     for(let i = 0; i < rows.length; i++){
 
         const productName = rows[i]
-            .getElementsByTagName('td')[1]
+            .getElementsByTagName('td')[0]
             .innerText
             .toLowerCase();
 
         const barcode = rows[i]
-            .getElementsByTagName('td')[2]
+            .getElementsByTagName('td')[1]
             .innerText
             .toLowerCase();
 
         if(
-            productName.includes(filter) ||
+
+            productName.includes(filter)
+            ||
             barcode.includes(filter)
+
         ){
 
             rows[i].style.display = '';
 
-        } else {
+        }
+
+        else{
 
             rows[i].style.display = 'none';
 
         }
+
     }
 
 });
@@ -1243,15 +1439,9 @@ const restockCurrentStock = document.getElementById('restockCurrentStock');
 
 const restockProductId = document.getElementById('restockProductId');
 
-const restockSize = document.getElementById('restockSize');
-
-const restockUnit = document.getElementById('restockUnit');
-
-const readonlyQuantity = document.getElementById('readonlyQuantity');
-
 const addQuantity = document.getElementById('addQuantity');
 
-const restockReorderLevel = document.getElementById('restockReorderLevel');
+const expiryDate = document.getElementById('expiryDate');
 
 const restockForm = document.getElementById('restockForm');
 
@@ -1267,39 +1457,40 @@ document.querySelectorAll('.restock-btn').forEach(button => {
 
     button.addEventListener('click', function(){
 
-        const row = this.closest('tr');
+        currentRow = this.closest('tr');
 
-        currentRow = row;
+        const inventoryId =
+            this.dataset.id;
 
-        /* =========================
-           TABLE INDEXES
-        ========================= */
+        const productName =
+            this.dataset.name;
 
-        const inventoryId = row.cells[0].innerText;
+        const stock =
+            this.dataset.stock;
 
-        const productName = row.cells[1].innerText;
-
-        const barcode = row.cells[2].innerText;
-
-        const size = row.cells[3].innerText;
-
-        const unit = row.cells[4].innerText;
-
-        const stock = row.cells[6].innerText;
-
-        const reorderLevel = row.cells[7].innerText;
+        const expiry =
+            this.dataset.expiry;
 
         /* =========================
            SET MODAL DATA
         ========================= */
 
         restockProductName.innerText =
-            `${productName} (${barcode})`;
+            productName;
 
-        restockCurrentStock.innerText = stock;
+        restockCurrentStock.innerText =
+            stock;
+
+        restockProductId.value =
+            inventoryId;
+
+        expiryDate.value =
+            expiry;
+
+        addQuantity.value = '';
 
         /* =========================
-        STOCK CARD COLORS
+           STOCK STATUS COLORS
         ========================= */
 
         stockCard.classList.remove(
@@ -1311,9 +1502,6 @@ document.querySelectorAll('.restock-btn').forEach(button => {
         const stockNumber =
             parseInt(stock);
 
-        const reorderNumber =
-            parseInt(reorderLevel);
-
         if(stockNumber <= 0){
 
             stockCard.classList.add(
@@ -1322,7 +1510,7 @@ document.querySelectorAll('.restock-btn').forEach(button => {
 
         }
 
-        else if(stockNumber <= reorderNumber + 3){
+        else if(stockNumber <= 10){
 
             stockCard.classList.add(
                 'low-stock'
@@ -1338,27 +1526,18 @@ document.querySelectorAll('.restock-btn').forEach(button => {
 
         }
 
-        
-
-        restockReorderLevel.value = reorderLevel;
-
-        restockSize.value = size;
-
-        restockUnit.value = unit;
-
-        restockProductId.value = inventoryId;
-
-        addQuantity.value = '';
-
         /* =========================
            SHOW MODAL
         ========================= */
 
-        restockModal.style.display = 'flex';
+        restockModal.style.display =
+            'flex';
 
         setTimeout(() => {
 
-            restockModal.classList.add('show');
+            restockModal.classList.add(
+                'show'
+            );
 
         }, 10);
 
@@ -1372,11 +1551,14 @@ document.querySelectorAll('.restock-btn').forEach(button => {
 
 function closeModal(){
 
-    restockModal.classList.remove('show');
+    restockModal.classList.remove(
+        'show'
+    );
 
     setTimeout(() => {
 
-        restockModal.style.display = 'none';
+        restockModal.style.display =
+            'none';
 
     }, 250);
 
@@ -1384,7 +1566,8 @@ function closeModal(){
 
 }
 
-closeRestockModal.onclick = closeModal;
+closeRestockModal.onclick =
+    closeModal;
 
 window.onclick = function(event){
 
@@ -1400,69 +1583,30 @@ window.onclick = function(event){
    AJAX UPDATE
 ========================================= */
 
-
-restockForm.addEventListener('submit', function(e){
+restockForm.addEventListener(
+    'submit',
+    function(e){
 
     e.preventDefault();
 
-    const inventoryId = restockProductId.value;
+    const inventoryId =
+        restockProductId.value;
 
     const quantityToAdd =
         parseInt(addQuantity.value) || 0;
 
-    const size = restockSize.value.trim();
-
-    const unit = restockUnit.value;
-
-    /* =========================
-       CURRENT VALUES
-    ========================= */
-
-    const currentSize =
-        currentRow.cells[3].innerText.trim();
-
-    const currentUnit =
-        currentRow.cells[4].innerText.trim();
-
-    const currentStock =
-        parseInt(currentRow.cells[6].innerText);
-    
-    const currentReorderLevel =
-        parseInt(currentRow.cells[7].innerText);
+    const expiry =
+        expiryDate.value;
 
     /* =========================
        CHECK CHANGES
     ========================= */
 
-    const hasSizeChanged =
-        size !== currentSize;
-
-    const hasUnitChanged =
-        unit !== currentUnit;
-
-    const hasQuantityAdded =
-        quantityToAdd > 0;
-
-    const hasReorderChanged =
-
-    parseInt(restockReorderLevel.value)
-    !== currentReorderLevel;
-
-    /* =========================
-       NO CHANGES
-    ========================= */
-
     if(
-
-        !hasSizeChanged &&
-        !hasUnitChanged &&
-        !hasQuantityAdded &&
-        !hasReorderChanged
-
+        quantityToAdd <= 0
+        &&
+        expiry === ''
     ){
-
-        
-        closeModal();
 
         Swal.fire({
 
@@ -1476,73 +1620,73 @@ restockForm.addEventListener('submit', function(e){
 
             showConfirmButton: false,
 
-            confirmButtonColor: '#2563eb',
-
             background: '#ffffff'
 
         });
 
         return;
-
-
-
-        return;
-
     }
 
     /* =========================
        AJAX
     ========================= */
 
-    const xhr = new XMLHttpRequest();
+    const xhr =
+        new XMLHttpRequest();
 
-    xhr.open('POST', 'restock_ajax.php', true);
+    xhr.open(
+        'POST',
+        'restock_ajax.php',
+        true
+    );
 
     xhr.setRequestHeader(
+
         'Content-Type',
+
         'application/x-www-form-urlencoded'
+
     );
 
     xhr.onload = function(){
 
         if(xhr.status === 200){
 
-            const response = JSON.parse(xhr.responseText);
+            const response =
+                JSON.parse(xhr.responseText);
 
             if(response.success){
 
                 /* =========================
-                   UPDATE TABLE
+                   UPDATE STOCK
                 ========================= */
 
-                currentRow.cells[3].innerText = size;
-
-                currentRow.cells[4].innerText = unit;
-
-                currentRow.cells[6].innerText =
+                currentRow.cells[2].innerText =
                     response.new_stock;
 
-                currentRow.cells[7].innerText =
-                    restockReorderLevel.value;
+                /* =========================
+                   UPDATE EXPIRY
+                ========================= */
+
+                currentRow.cells[3].innerHTML =
+                    expiry
+                    ? expiry
+                    : 'N/A';
 
                 /* =========================
                    UPDATE STATUS
                 ========================= */
 
-                const minLevel = parseInt(
-                    currentRow.cells[7].innerText
-                );
+                const badge =
+                    currentRow.querySelector('.badge');
 
-                const newStock = parseInt(
-                    response.new_stock
-                );
+                const stock =
+                    parseInt(response.new_stock);
 
-                const badge = currentRow
-                    .querySelector('.badge');
+                if(stock <= 0){
 
-                if(newStock <= 0){
-
-                    badge.innerText = 'Out of Stock';
+                    badge.innerText =
+                        'Out of Stock';
 
                     badge.className =
                         'badge critical';
@@ -1552,9 +1696,10 @@ restockForm.addEventListener('submit', function(e){
 
                 }
 
-                else if(newStock <= minLevel){
+                else if(stock <= 10){
 
-                    badge.innerText = 'Low Stock';
+                    badge.innerText =
+                        'Low Stock';
 
                     badge.className =
                         'badge low';
@@ -1564,9 +1709,10 @@ restockForm.addEventListener('submit', function(e){
 
                 }
 
-                else {
+                else{
 
-                    badge.innerText = 'Normal';
+                    badge.innerText =
+                        'Normal';
 
                     badge.className =
                         'badge normal';
@@ -1576,24 +1722,7 @@ restockForm.addEventListener('submit', function(e){
 
                 }
 
-                /* =========================
-                   UPDATE MODAL
-                ========================= */
-
-                restockCurrentStock.innerText =
-                    response.new_stock;
-
-                
-
-                /* =========================
-                   CLOSE MODAL
-                ========================= */
-
                 closeModal();
-
-                /* =========================
-                   SUCCESS ALERT
-                ========================= */
 
                 Swal.fire({
 
@@ -1601,9 +1730,7 @@ restockForm.addEventListener('submit', function(e){
 
                     title: 'Inventory Updated',
 
-                    text: hasQuantityAdded
-                        ? 'Stock updated successfully.'
-                        : 'Size / unit updated successfully.',
+                    text: 'Stock updated successfully.',
 
                     timer: 1800,
 
@@ -1615,7 +1742,7 @@ restockForm.addEventListener('submit', function(e){
 
             }
 
-            else {
+            else{
 
                 Swal.fire({
 
@@ -1627,7 +1754,8 @@ restockForm.addEventListener('submit', function(e){
                         response.error ||
                         'Something went wrong.',
 
-                    confirmButtonColor: '#dc2626'
+                    confirmButtonColor:
+                        '#dc2626'
 
                 });
 
@@ -1640,18 +1768,14 @@ restockForm.addEventListener('submit', function(e){
     xhr.send(
 
         `inventory_id=${inventoryId}` +
+
         `&add_quantity=${quantityToAdd}` +
-        `&size=${encodeURIComponent(size)}` +
-        `&unit=${encodeURIComponent(unit)}` +
-        `&reorder_level=${encodeURIComponent(
-        restockReorderLevel.value
-    )}`
+
+        `&expiry_date=${encodeURIComponent(expiry)}`
 
     );
 
 });
-
-
 
 </script>
 

@@ -12,6 +12,7 @@ $currentPage = $_GET['page'] ?? 'dashboard';
 $pageDescriptions = [
     'dashboard' => 'Overview of the system',
     'products' => 'Manage products items',
+    'supplier' => 'Supplier with product',
     'categories' => 'Organize and monitor products by category',
     'inventory' => 'Monitor stock levels and manage restocking',
     'sales' => 'View and track sales',
@@ -21,6 +22,7 @@ $pageDescriptions = [
 $pageIcons = [
     'dashboard' => '📉',
     'products' => '📦',
+    'supplier' => '👤',
     'categories' => '🗂️',
     'inventory' => '🏬',
     'sales' => '💰',
@@ -39,7 +41,7 @@ $low_stock_query = mysqli_query($conn, "
 
         SUM(inventory_restock.quantity) AS total_stock,
 
-        MAX(inventory_restock.reorder_level) AS reorder_level
+        MAX(products.reorder_level) AS reorder_level
 
     FROM inventory_restock
 
@@ -51,7 +53,7 @@ $low_stock_query = mysqli_query($conn, "
         products.product_name
 
     HAVING
-        SUM(inventory_restock.quantity) <= MAX(inventory_restock.reorder_level)
+        SUM(inventory_restock.quantity) <= MAX(products.reorder_level)
 
 ");
 
@@ -1387,7 +1389,17 @@ $user = mysqli_fetch_assoc($userQuery);
             
             </a>
 
-            <!-- Manage Products (modern box/grid icon) -->
+            <a href="index.php?page=supplier"
+            class="<?php if($currentPage=='supplier') echo 'active'; ?>">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-circle" viewBox="0 0 16 16">
+            <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/>
+            <path fill-rule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1"/>
+            </svg>
+            <span style="margin-left: 6px;">Supplier</span>
+            
+            </a>
+
+            <!-- Category (modern box/grid icon) -->
             <a href="index.php?page=categories"
             class="<?php if($currentPage=='categories') echo 'active'; ?>">
             <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-tags" viewBox="0 0 16 16">

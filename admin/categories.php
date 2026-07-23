@@ -165,8 +165,11 @@ $categories = mysqli_query($conn, "
 
     FROM categories
 
+    LEFT JOIN products
+    ON categories.id = products.category_id
+
     LEFT JOIN inventory_restock
-    ON categories.id = inventory_restock.category_id
+    ON products.id = inventory_restock.product_id
 
     GROUP BY categories.id
 
@@ -922,35 +925,35 @@ $categories = mysqli_query($conn, "
 
                 $items = mysqli_query($conn, "
 
-                    SELECT
+                SELECT
 
-                        products.product_name,
+                    products.product_name,
 
-                        inventory_restock.barcode,
+                    products.barcode,
 
-                        inventory_restock.price,
+                    products.final_price,
 
-                        inventory_restock.quantity,
+                    products.reorder_level,
 
-                        inventory_restock.reorder_level,
+                    products.size,
 
-                        inventory_restock.size,
+                    products.unit,
 
-                        inventory_restock.unit,
+                    inventory_restock.quantity,
 
-                        suppliers.supplier_name
+                    suppliers.supplier_name
 
-                    FROM inventory_restock
+                FROM inventory_restock
 
-                    INNER JOIN products
-                    ON inventory_restock.product_id = products.id
+                INNER JOIN products
+                ON inventory_restock.product_id = products.id
 
-                    LEFT JOIN suppliers
-                    ON inventory_restock.supplier_id = suppliers.id
+                LEFT JOIN suppliers
+                ON products.supplier_id = suppliers.id
 
-                    WHERE inventory_restock.category_id = $category_id
+                WHERE products.category_id = $category_id
 
-                ");
+            ");
 
                 while($item = mysqli_fetch_assoc($items)) {
 
@@ -968,7 +971,7 @@ $categories = mysqli_query($conn, "
                         </div>
 
                         <div class="product-price">
-                            ₱ <?= number_format($item['price'],2) ?>
+                            ₱ <?= number_format($item['final_price'],2) ?>
                         </div>
 
                         <div class="product-grid">

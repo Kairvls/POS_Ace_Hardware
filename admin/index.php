@@ -21,6 +21,10 @@ switch($page){
         include "products/index.php";
         break;
 
+    case 'supplier':
+        include "supplier.php";
+        break;
+
     case 'categories':
         include "categories.php";
         break;
