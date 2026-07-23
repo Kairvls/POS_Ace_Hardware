@@ -5,7 +5,7 @@ $id = $_POST['id'];
 $action = $_POST['action'];
 
 foreach($_SESSION['cart'] as $index => $item){
-    if($item['id'] == $id){
+    if($item['inventory_id'] == $id){
 
         if($action == "add"){
             $_SESSION['cart'][$index]['quantity']++;

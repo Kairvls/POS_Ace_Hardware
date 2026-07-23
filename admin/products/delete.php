@@ -1,25 +1,36 @@
 <?php
-session_start();
+
 require_once "../../config/database.php";
 
-if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
-    http_response_code(403);
-    echo "Unauthorized";
-    exit();
+/** @var mysqli $conn */
+
+if(!isset($_GET['id'])){
+
+    exit("Missing ID");
+
 }
 
-$id = $_GET['id'] ?? null;
+$id = (int)$_GET['id'];
 
-if($id){
-    $result = mysqli_query($conn, "DELETE FROM products WHERE id=$id");
+/* =========================
+   DELETE INVENTORY ITEM
+========================= */
 
-    if($result){
-        echo "Deleted";
-    } else {
-        echo "Error: " . mysqli_error($conn); // 👈 THIS WILL SHOW THE PROBLEM
-    }
+$delete = mysqli_query($conn, "
+
+    DELETE FROM inventory_restock
+
+    WHERE id = $id
+
+");
+
+if($delete){
+
+    echo "Deleted";
 
 } else {
-    echo "No ID provided";
+
+    echo "Database delete failed";
+
 }
-?>
+

@@ -128,6 +128,7 @@ if(isset($_POST['login'])) {
         .login-left form {
             display: flex;
             flex-direction: column;
+            margin-bottom: 50px;
         }
 
         .login-left input {
@@ -320,10 +321,7 @@ if(isset($_POST['login'])) {
                 <?php endif; ?>
                 <button type="submit" name="login">Sign In</button>
             </form>
-            <div class="links">
-                <p><a href="#">Forgot Password?</a></p>
-                <p>Don't have an account? <a href="#">Sign Up</a></p>
-            </div>
+            
         </div>
         <div class="login-right">
             <img src="assets/images/right-logo.png" alt="Ace Hardware Logo">

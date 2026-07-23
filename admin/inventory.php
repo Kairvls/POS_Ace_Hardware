@@ -1,34 +1,230 @@
 <?php
-if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
+/** @var mysqli $conn */
+
+if(
+    !isset($_SESSION['role'])
+    ||
+    $_SESSION['role'] != 'admin'
+){
     header("Location: ../login.php");
     exit();
 }
 
-$products = mysqli_query($conn, "SELECT * FROM products ORDER BY quantity ASC");
+/* =========================================
+   SEARCH
+========================================= */
 
-$total_products = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS total FROM products"))['total'] ?? 0;
-$low_stock = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS total FROM products WHERE quantity <= minimum_level AND quantity > 0"))['total'] ?? 0;
-$out_stock = mysqli_fetch_assoc(mysqli_query($conn, "SELECT COUNT(*) AS total FROM products WHERE quantity = 0"))['total'] ?? 0;
-
-/* =========================
-   FETCH PRODUCTS (WITH SEARCH)
-========================= */
 $search = $_GET['search'] ?? '';
-$search = mysqli_real_escape_string($conn, $search);
+
+$search = mysqli_real_escape_string(
+    $conn,
+    $search
+);
+
+/* =========================================
+   FETCH INVENTORY DATA
+========================================= */
+
+$query = "
+
+    SELECT
+
+        inventory_restock.id AS inventory_id,
+
+        inventory_restock.quantity,
+        inventory_restock.expiry_date,
+        inventory_restock.restocked_at,
+
+        products.id AS product_id,
+        products.product_name,
+        products.barcode,
+        products.reorder_level
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+";
+
+/* =========================================
+   SEARCH FILTER
+========================================= */
 
 if($search){
-    $products = mysqli_query($conn, "
-        SELECT * FROM products 
-        WHERE product_name LIKE '%$search%' 
-        OR barcode LIKE '%$search%'
-        ORDER BY id DESC
-    ");
-} else {
-    $products = mysqli_query($conn, "
-        SELECT * FROM products 
-        ORDER BY id DESC
-    ");
+
+    $query .= "
+
+        WHERE
+
+            products.product_name LIKE '%$search%'
+            OR products.barcode LIKE '%$search%'
+
+    ";
 }
+
+/* =========================================
+   ORDERING
+========================================= */
+
+$query .= "
+
+    ORDER BY
+
+        CASE
+
+            WHEN inventory_restock.quantity <= 0 THEN 1
+
+            WHEN inventory_restock.quantity <= products.reorder_level THEN 2
+
+            ELSE 3
+
+        END,
+
+        inventory_restock.quantity ASC,
+
+        products.product_name ASC
+
+";
+
+$products = mysqli_query(
+    $conn,
+    $query
+);
+
+/* =========================================
+   TOTAL PRODUCTS
+========================================= */
+
+$total_products_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM products
+
+");
+
+$total_products = mysqli_fetch_assoc(
+    $total_products_query
+)['total'] ?? 0;
+
+/* =========================================
+   LOW STOCK
+========================================= */
+
+$low_stock_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM (
+
+        SELECT
+
+            products.id,
+
+            SUM(inventory_restock.quantity) AS total_stock,
+
+            MAX(products.reorder_level) AS reorder_level
+
+        FROM products
+
+        INNER JOIN inventory_restock
+        ON products.id = inventory_restock.product_id
+
+        GROUP BY
+            products.id,
+            products.reorder_level
+
+        HAVING
+
+            total_stock <= reorder_level
+            AND total_stock > 0
+
+    ) AS low_stock_table
+
+");
+
+$low_stock = mysqli_fetch_assoc(
+    $low_stock_query
+)['total'] ?? 0;
+
+/* =========================================
+   OUT OF STOCK
+========================================= */
+
+$out_stock_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM (
+
+        SELECT
+
+            products.id,
+
+            SUM(inventory_restock.quantity) AS total_stock
+
+        FROM products
+
+        INNER JOIN inventory_restock
+        ON products.id = inventory_restock.product_id
+
+        GROUP BY products.id
+
+        HAVING total_stock <= 0
+
+    ) AS out_stock_table
+
+");
+
+$out_stock = mysqli_fetch_assoc(
+    $out_stock_query
+)['total'] ?? 0;
+
+/* =========================================
+   EXPIRED PRODUCTS
+========================================= */
+
+$expired_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM inventory_restock
+
+    WHERE
+
+        expiry_date IS NOT NULL
+        AND expiry_date < CURDATE()
+
+");
+
+$expired_products = mysqli_fetch_assoc(
+    $expired_query
+)['total'] ?? 0;
+
+/* =========================================
+   NEAR EXPIRY PRODUCTS
+========================================= */
+
+$near_expiry_query = mysqli_query($conn, "
+
+    SELECT COUNT(*) AS total
+
+    FROM inventory_restock
+
+    WHERE
+
+        expiry_date IS NOT NULL
+
+        AND expiry_date BETWEEN CURDATE()
+        AND DATE_ADD(CURDATE(), INTERVAL 30 DAY)
+
+");
+
+$near_expiry_products = mysqli_fetch_assoc(
+    $near_expiry_query
+)['total'] ?? 0;
+
 ?>
 
 <style>
@@ -153,9 +349,26 @@ if($search){
         min-width: 90px;
     }
 
-    .badge.normal { background: #28a745; color: #fff; }
-    .badge.low { background: #ffc107; color: #212529; }
-    .badge.critical { background: #b91c1c; color: #fff; }
+    .badge.normal {
+
+        background: #16a34a;
+        color: #ffffff;
+
+    }
+
+    .badge.low {
+
+        background: #eab308;
+        color: #111827;
+
+    }
+
+    .badge.critical {
+
+        background: #dc2626;
+        color: #ffffff;
+
+    }
 
     /* ===== BUTTON ===== */
     .btn {
@@ -278,7 +491,7 @@ if($search){
         padding: 12px;
         border: none;
         border-radius: 12px;
-        background: blue;
+        background: red;
         color: #fff;
         font-size: 16px;
         font-weight: 600;
@@ -289,7 +502,7 @@ if($search){
     }
     .confirm-btn:hover {
         transform: scale(1.05);
-        box-shadow: 0 6px 18px rgba(185,28,28,0.5);
+        
     }
 
     /* Small screen table scroll */
@@ -473,7 +686,7 @@ if($search){
 
     <div class="top-toolbar">
 
-        <input type="text" id="searchInput" placeholder="Search product or stock...">
+        <input type="text" id="searchInput" placeholder="Search product name or barcode...">
 
         <a href="export_pdf.php" class="btn btn-export">📄 Export PDF</a>
 
@@ -486,174 +699,1084 @@ if($search){
 
     
 
-    <!-- Products Table -->
-     <div class="table-container">
+    <!-- =========================================
+     INVENTORY TABLE
+========================================= -->
+
+<div class="table-container">
+
     <table>
+
         <thead>
+
             <tr>
-                <th>ID</th>
+
                 <th>Product Name</th>
                 <th>Barcode</th>
-                <th>Category</th>
                 <th>Stock</th>
-                <th>Minimum Level</th>
+                <th>Expiry Date</th>
                 <th>Status</th>
                 <th>Action</th>
+
             </tr>
+
         </thead>
+
         <tbody>
-            <?php while($row = mysqli_fetch_assoc($products)):
-                $status = "Normal";
-                $class = "normal";
 
-                if($row['quantity'] <= $row['minimum_level'] && $row['quantity'] > 0){
-                    $status = "Low Stock";
-                    $class = "low";
-                }
-                if($row['quantity'] == 0){
-                    $status = "Out of Stock";
+        <?php while($row = mysqli_fetch_assoc($products)):
+
+            $status = "Normal";
+            $class = "normal";
+
+            if(
+
+                $row['quantity'] <= ($row['reorder_level'] + 3)
+                &&
+                $row['quantity'] > 0
+
+            ){
+
+                $status = "Low Stock";
+
+                $class = "low";
+            }
+
+            if($row['quantity'] <= 0){
+
+                $status = "Out of Stock";
+
+                $class = "critical";
+            }
+
+            $expiryLabel = "";
+
+            if(!empty($row['expiry_date'])){
+
+                $today = strtotime(date("Y-m-d"));
+
+                $expiry = strtotime($row['expiry_date']);
+
+                $daysLeft = ($expiry - $today) / 86400;
+
+                if($daysLeft < 0){
+
+                    $expiryLabel = "Expired";
+
                     $class = "critical";
+
+                    $status = "Expired";
+
+                } elseif($daysLeft <= 15){
+
+                    $expiryLabel = "Near Expiry";
                 }
-            ?>
-            <tr class="<?php echo $class; ?>">
-                <td><?php echo $row['id']; ?></td>
-                <td><?php echo $row['product_name']; ?></td>
-                <td><?php echo $row['barcode']; ?></td>
-                <td><?php echo $row['category']; ?></td>
-                <td><?php echo $row['quantity']; ?></td>
-                <td><?php echo $row['minimum_level']; ?></td>
-                <td><span class="badge <?php echo $class; ?>"><?php echo $status; ?></span></td>
-                <td>
-                    <button class="btn restock-btn">Restock</button>
-                </td>
-            </tr>
-            <?php endwhile; ?>
+            }
+
+        ?>
+
+        <tr class="<?= $class; ?>">
+
+            <!-- PRODUCT -->
+
+            <td>
+
+                <?= htmlspecialchars($row['product_name']); ?>
+
+            </td>
+
+            <!-- BARCODE -->
+
+            <td>
+
+                <?= htmlspecialchars($row['barcode']); ?>
+
+            </td>
+
+            <!-- STOCK -->
+
+            <td>
+
+                <?= $row['quantity']; ?>
+
+            </td>
+
+            <!-- EXPIRY -->
+
+            <td>
+
+                <?php if(!empty($row['expiry_date'])): ?>
+
+                    <?= date("F j, Y", strtotime($row['expiry_date'])); ?>
+
+                    <?php if($expiryLabel): ?>
+
+                        <br>
+
+                        <small style="color:#dc2626;">
+
+                            <?= $expiryLabel; ?>
+
+                        </small>
+
+                    <?php endif; ?>
+
+                <?php else: ?>
+
+                    N/A
+
+                <?php endif; ?>
+
+            </td>
+
+            <!-- STATUS -->
+
+            <td>
+
+                <span class="badge <?= $class; ?>">
+
+                    <?= $status; ?>
+
+                </span>
+
+            </td>
+
+            <!-- ACTION -->
+
+            <td>
+
+                <button
+
+                    class="btn restock-btn"
+
+                    data-id="<?= $row['inventory_id']; ?>"
+
+                    data-name="<?= htmlspecialchars($row['product_name']); ?>"
+
+                    data-stock="<?= $row['quantity']; ?>"
+
+                    data-expiry="<?= $row['expiry_date']; ?>"
+
+                >
+
+                    Update
+
+                </button>
+
+            </td>
+
+        </tr>
+
+        <?php endwhile; ?>
+
         </tbody>
+
     </table>
-    </div>
 
-    <!-- Restock Modal -->
-    <div class="modal" id="restockModal">
-        <div class="modal-content animate-modal">
-            <span class="close-btn" id="closeRestockModal">&times;</span>
-            <h2>Restock Product</h2>
-            <p class="product-name"><strong id="restockProductName"></strong></p>
-            <p class="current-stock">Current Stock: <span id="restockCurrentStock"></span></p>
+</div>
 
-            <form id="restockForm">
-                <input type="hidden" name="product_id" id="restockProductId">
-                <input type="number" name="add_quantity" placeholder="Add Quantity" required min="1" class="input-field">
-                <button type="submit" class="confirm-btn">Confirm Restock</button>
-            </form>
+<!-- =========================================
+     UPDATE INVENTORY MODAL
+========================================= -->
+
+<div class="modal" id="restockModal">
+
+    <div class="modal-content modern-modal">
+
+        <span
+
+            class="close-btn"
+
+            id="closeRestockModal"
+
+        >
+
+            &times;
+
+        </span>
+
+        <div class="modal-header">
+
+            <h2>
+
+                Update Inventory
+
+            </h2>
+
+            <p id="restockProductName"></p>
+
         </div>
+
+        <!-- CURRENT STOCK -->
+
+        <div class="stock-card">
+
+            <span>
+
+                Current Stock
+
+            </span>
+
+            <h1 id="restockCurrentStock">
+
+                0
+
+            </h1>
+
+        </div>
+
+        <!-- FORM -->
+
+        <form id="restockForm">
+
+            <input
+
+                type="hidden"
+
+                name="inventory_id"
+
+                id="restockProductId"
+
+            >
+
+            <div class="form-grid">
+
+                <!-- RESTOCK -->
+
+                <div class="form-group">
+
+                    <label>
+
+                        Restock Quantity
+
+                    </label>
+
+                    <input
+
+                        type="number"
+
+                        name="add_quantity"
+
+                        id="addQuantity"
+
+                        class="input-field"
+
+                        placeholder="Enter Quantity"
+
+                        min="1"
+
+                        
+                    >
+
+                </div>
+
+                <!-- EXPIRY -->
+
+                <div class="form-group">
+
+                    <label>
+
+                        Expiry Date
+
+                    </label>
+
+                    <input
+
+                        type="date"
+
+                        name="expiry_date"
+
+                        id="expiryDate"
+
+                        class="input-field"
+
+                    >
+
+                </div>
+
+            </div>
+
+            <button
+
+                type="submit"
+
+                class="confirm-btn modern-btn"
+
+                style="
+                    background:#991b1b;
+                    border:none;
+                    color:white;
+                "
+            >
+
+                Confirm Update
+
+            </button>
+
+        </form>
+
     </div>
 
+</div>
+
+<!-- SWEET ALERT -->
+<script src="https://cdn.jsdelivr.net/npm/sweetalert2@11"></script>
+
+<style>
+
+/* =========================
+   MODAL BACKDROP
+========================= */
+
+.modal {
+
+    display: none;
+    position: fixed;
+    z-index: 9999;
+
+    left: 0;
+    top: 0;
+
+    width: 100%;
+    height: 100%;
+
+    background: rgba(15,23,42,0.55);
+
+    backdrop-filter: blur(6px);
+
+    justify-content: center;
+    align-items: center;
+
+}
+
+/* =========================
+   MODAL BOX
+========================= */
+
+.modern-modal {
+
+    width: 100%;
+    max-width: 650px;
+
+    border-radius: 28px;
+
+    padding: 35px;
+
+    background: rgba(255,255,255,0.92);
+
+    box-shadow:
+        0 25px 50px rgba(0,0,0,0.18);
+
+    animation: modalPop .25s ease;
+
+}
+
+/* =========================
+   ANIMATION
+========================= */
+
+@keyframes modalPop {
+
+    from {
+        opacity: 0;
+        transform: scale(.95);
+    }
+
+    to {
+        opacity: 1;
+        transform: scale(1);
+    }
+
+}
+
+/* =========================
+   CLOSE BUTTON
+========================= */
+
+.close-btn {
+
+    position: absolute;
+
+    top: 20px;
+    right: 25px;
+
+    font-size: 30px;
+
+    cursor: pointer;
+
+    color: #64748b;
+
+    transition: .2s;
+
+}
+
+.close-btn:hover {
+
+    color: #111827;
+    transform: rotate(90deg);
+
+}
+
+/* =========================
+   HEADER
+========================= */
+
+.modal-header {
+
+    margin-bottom: 25px;
+
+}
+
+.modal-header h2 {
+
+    margin: 0;
+
+    font-size: 30px;
+    font-weight: 700;
+
+    color: #0f172a;
+
+}
+
+.modal-header p {
+
+    margin-top: 8px;
+
+    color: #64748b;
+
+    font-size: 15px;
+
+}
+
+/* =========================
+   STOCK CARD
+========================= */
+
+.stock-card {
+
+    color: white;
+
+    border-radius: 20px;
+
+    padding: 22px;
+
+    margin-bottom: 28px;
+
+    transition: .25s ease;
+
+}
+
+/* NORMAL */
+
+.stock-card.normal-stock{
+
+    background: #e2fee4;
+
+    color: green;
+
+    border: 1px solid green;
+
+}
+
+/* LOW STOCK */
+
+.stock-card.low-stock{
+
+    background: #fefae2;
+
+    color: black;
+
+    border: 1px solid yellow;
+
+}
+
+/* OUT OF STOCK */
+
+.stock-card.out-stock{
+
+    background: #fee2e2;
+
+    color: red;
+
+    border: 1px solid red;
+
+}
+
+.stock-card span {
+
+    font-size: 14px;
+    opacity: .9;
+
+}
+
+.stock-card h1 {
+
+    margin: 10px 0 0;
+
+    font-size: 42px;
+
+}
+
+/* =========================
+   GRID
+========================= */
+
+.form-grid {
+
+    display: grid;
+
+    grid-template-columns:
+        repeat(auto-fit, minmax(220px,1fr));
+
+    gap: 20px;
+
+}
+
+/* =========================
+   GROUP
+========================= */
+
+.form-group {
+
+    display: flex;
+    flex-direction: column;
+
+}
+
+/* =========================
+   LABEL
+========================= */
+
+.form-group label {
+
+    margin-bottom: 8px;
+
+    font-size: 14px;
+    font-weight: 600;
+
+    color: #334155;
+
+}
+
+/* =========================
+   INPUTS
+========================= */
+
+.input-field {
+
+    width: 100%;
+
+    padding: 14px 16px;
+
+    border-radius: 14px;
+
+    border: 1px solid #dbe2ea;
+
+    background: #f8fafc;
+
+    font-size: 15px;
+
+    transition: .2s;
+
+}
+
+.input-field:focus {
+
+    outline: none;
+
+    border-color: #2563eb;
+
+    box-shadow:
+        0 0 0 4px rgba(37,99,235,0.15);
+
+    background: white;
+
+}
+
+/* =========================
+   READONLY
+========================= */
+
+.readonly-field {
+
+    background: #e2e8f0;
+
+    font-weight: 700;
+
+    color: #0f172a;
+
+}
+
+/* =========================
+   BUTTON
+========================= */
+
+.modern-btn {
+
+    width: 100%;
+
+    margin-top: 30px;
+
+    border: none;
+
+    padding: 16px;
+
+    border-radius: 18px;
+
+    background: red;
+
+    color: white;
+
+    font-size: 16px;
+    font-weight: 700;
+
+    cursor: pointer;
+
+    transition: .25s;
+
+}
+
+.modern-btn:hover {
+
+    transform: translateY(-2px);
+
+    
+
+}
+
+/* =========================
+   MOBILE
+========================= */
+
+@media(max-width:768px){
+
+    .modern-modal {
+
+        padding: 25px;
+
+        border-radius: 22px;
+
+    }
+
+    .stock-card h1 {
+
+        font-size: 32px;
+
+    }
+
+}
+
+</style>
+
+
+
+
+
+
+
 
 <script>
-    const searchInput = document.getElementById('searchInput');
-    searchInput.addEventListener('keyup', function() {
-        const filter = searchInput.value.toLowerCase();
-        const table = document.querySelector('table tbody');
-        const rows = table.getElementsByTagName('tr');
 
-        for (let i = 0; i < rows.length; i++) {
-            const productName = rows[i].getElementsByTagName('td')[1].innerText.toLowerCase(); 
-            const stock = rows[i].getElementsByTagName('td')[2].innerText.toLowerCase();       
+/* =========================================
+   SEARCH FILTER
+========================================= */
 
-            // Only filter based on Product Name or Stock
-            if(productName.includes(filter) || stock.includes(filter)) {
-                rows[i].style.display = '';
-            } else {
-                rows[i].style.display = 'none';
-            }
+const searchInput = document.getElementById('searchInput');
+
+searchInput.addEventListener('keyup', function(){
+
+    const filter = searchInput.value.toLowerCase();
+
+    const table = document.querySelector('table tbody');
+
+    const rows = table.getElementsByTagName('tr');
+
+    for(let i = 0; i < rows.length; i++){
+
+        const productName = rows[i]
+            .getElementsByTagName('td')[0]
+            .innerText
+            .toLowerCase();
+
+        const barcode = rows[i]
+            .getElementsByTagName('td')[1]
+            .innerText
+            .toLowerCase();
+
+        if(
+
+            productName.includes(filter)
+            ||
+            barcode.includes(filter)
+
+        ){
+
+            rows[i].style.display = '';
+
         }
+
+        else{
+
+            rows[i].style.display = 'none';
+
+        }
+
+    }
+
+});
+
+/* =========================================
+   MODAL ELEMENTS
+========================================= */
+
+const restockModal = document.getElementById('restockModal');
+
+const closeRestockModal = document.getElementById('closeRestockModal');
+
+const restockProductName = document.getElementById('restockProductName');
+
+const restockCurrentStock = document.getElementById('restockCurrentStock');
+
+const restockProductId = document.getElementById('restockProductId');
+
+const addQuantity = document.getElementById('addQuantity');
+
+const expiryDate = document.getElementById('expiryDate');
+
+const restockForm = document.getElementById('restockForm');
+
+const stockCard = document.querySelector('.stock-card');
+
+let currentRow = null;
+
+/* =========================================
+   OPEN MODAL
+========================================= */
+
+document.querySelectorAll('.restock-btn').forEach(button => {
+
+    button.addEventListener('click', function(){
+
+        currentRow = this.closest('tr');
+
+        const inventoryId =
+            this.dataset.id;
+
+        const productName =
+            this.dataset.name;
+
+        const stock =
+            this.dataset.stock;
+
+        const expiry =
+            this.dataset.expiry;
+
+        /* =========================
+           SET MODAL DATA
+        ========================= */
+
+        restockProductName.innerText =
+            productName;
+
+        restockCurrentStock.innerText =
+            stock;
+
+        restockProductId.value =
+            inventoryId;
+
+        expiryDate.value =
+            expiry;
+
+        addQuantity.value = '';
+
+        /* =========================
+           STOCK STATUS COLORS
+        ========================= */
+
+        stockCard.classList.remove(
+            'normal-stock',
+            'low-stock',
+            'out-stock'
+        );
+
+        const stockNumber =
+            parseInt(stock);
+
+        if(stockNumber <= 0){
+
+            stockCard.classList.add(
+                'out-stock'
+            );
+
+        }
+
+        else if(stockNumber <= 10){
+
+            stockCard.classList.add(
+                'low-stock'
+            );
+
+        }
+
+        else{
+
+            stockCard.classList.add(
+                'normal-stock'
+            );
+
+        }
+
+        /* =========================
+           SHOW MODAL
+        ========================= */
+
+        restockModal.style.display =
+            'flex';
+
+        setTimeout(() => {
+
+            restockModal.classList.add(
+                'show'
+            );
+
+        }, 10);
+
     });
-</script>
 
-<script>
-    // ===== RESTOCK MODAL =====
-    const restockModal = document.getElementById('restockModal');
-    const closeRestockModal = document.getElementById('closeRestockModal');
-    const restockProductName = document.getElementById('restockProductName');
-    const restockCurrentStock = document.getElementById('restockCurrentStock');
-    const restockProductId = document.getElementById('restockProductId');
-    const restockForm = document.getElementById('restockForm');
+});
 
-    // Open modal
-    document.querySelectorAll('.btn.restock-btn').forEach(button => {
-        button.addEventListener('click', function() {
-            const row = this.closest('tr');
-            const id = row.cells[0].innerText;
-            const name = row.cells[1].innerText;
-            const stock = row.cells[4].innerText;
+/* =========================================
+   CLOSE MODAL
+========================================= */
 
-            document.getElementById('restockProductName').innerText = name;
-            document.getElementById('restockCurrentStock').innerText = stock;
-            document.getElementById('restockProductId').value = id;
+function closeModal(){
 
-            const modal = document.getElementById('restockModal');
-            modal.style.display = 'block';
-            modal.classList.add('show');
+    restockModal.classList.remove(
+        'show'
+    );
+
+    setTimeout(() => {
+
+        restockModal.style.display =
+            'none';
+
+    }, 250);
+
+    restockForm.reset();
+
+}
+
+closeRestockModal.onclick =
+    closeModal;
+
+window.onclick = function(event){
+
+    if(event.target === restockModal){
+
+        closeModal();
+
+    }
+
+};
+
+/* =========================================
+   AJAX UPDATE
+========================================= */
+
+restockForm.addEventListener(
+    'submit',
+    function(e){
+
+    e.preventDefault();
+
+    const inventoryId =
+        restockProductId.value;
+
+    const quantityToAdd =
+        parseInt(addQuantity.value) || 0;
+
+    const expiry =
+        expiryDate.value;
+
+    /* =========================
+       CHECK CHANGES
+    ========================= */
+
+    if(
+        quantityToAdd <= 0
+        &&
+        expiry === ''
+    ){
+
+        Swal.fire({
+
+            icon: 'info',
+
+            title: 'No Changes Made',
+
+            text: 'Nothing was updated.',
+
+            timer: 1800,
+
+            showConfirmButton: false,
+
+            background: '#ffffff'
+
         });
-    });
 
-    // Close modal
-    document.getElementById('closeRestockModal').onclick = () => {
-        const modal = document.getElementById('restockModal');
-        modal.classList.remove('show');
-        setTimeout(() => modal.style.display = 'none', 300); 
-    };
+        return;
+    }
 
-    window.onclick = (event) => {
-        const modal = document.getElementById('restockModal');
-        if (event.target == modal) {
-            modal.classList.remove('show');
-            setTimeout(() => modal.style.display = 'none', 300);
-        }
-    };
-    // AJAX form submission
-    restockForm.addEventListener('submit', function(e) {
-        e.preventDefault();
-        const productId = restockProductId.value;
-        const addQuantity = this.add_quantity.value;
+    /* =========================
+       AJAX
+    ========================= */
 
-        const xhr = new XMLHttpRequest();
-        xhr.open('POST', 'restock_ajax.php', true);
-        xhr.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-        xhr.onload = function() {
-            if (xhr.status === 200) {
-                const response = JSON.parse(xhr.responseText);
-                if (response.success) {
-                    // Update table stock instantly
-                    const rows = document.querySelectorAll('table tbody tr');
-                    rows.forEach(row => {
-                        if (row.cells[0].innerText == productId) {
-                            row.cells[2].innerText = response.new_stock;
-                            // Update status badge
-                            const badge = row.querySelector('.badge');
-                            if(response.new_stock == 0){
-                                badge.innerText = 'Out of Stock';
-                                badge.className = 'badge critical';
-                                row.className = 'critical';
-                            } else if(response.new_stock <= row.cells[3].innerText){
-                                badge.innerText = 'Low Stock';
-                                badge.className = 'badge low';
-                                row.className = 'low';
-                            } else {
-                                badge.innerText = 'Normal';
-                                badge.className = 'badge normal';
-                                row.className = 'normal';
-                            }
-                            // Update modal current stock
-                            restockCurrentStock.innerText = response.new_stock;
-                        }
-                    });
-                    restockModal.style.display = 'none';
-                } else {
-                    alert('Error restocking product.');
+    const xhr =
+        new XMLHttpRequest();
+
+    xhr.open(
+        'POST',
+        'restock_ajax.php',
+        true
+    );
+
+    xhr.setRequestHeader(
+
+        'Content-Type',
+
+        'application/x-www-form-urlencoded'
+
+    );
+
+    xhr.onload = function(){
+
+        if(xhr.status === 200){
+
+            const response =
+                JSON.parse(xhr.responseText);
+
+            if(response.success){
+
+                /* =========================
+                   UPDATE STOCK
+                ========================= */
+
+                currentRow.cells[2].innerText =
+                    response.new_stock;
+
+                /* =========================
+                   UPDATE EXPIRY
+                ========================= */
+
+                currentRow.cells[3].innerHTML =
+                    expiry
+                    ? expiry
+                    : 'N/A';
+
+                /* =========================
+                   UPDATE STATUS
+                ========================= */
+
+                const badge =
+                    currentRow.querySelector('.badge');
+
+                const stock =
+                    parseInt(response.new_stock);
+
+                if(stock <= 0){
+
+                    badge.innerText =
+                        'Out of Stock';
+
+                    badge.className =
+                        'badge critical';
+
+                    currentRow.className =
+                        'critical';
+
                 }
+
+                else if(stock <= 10){
+
+                    badge.innerText =
+                        'Low Stock';
+
+                    badge.className =
+                        'badge low';
+
+                    currentRow.className =
+                        'low';
+
+                }
+
+                else{
+
+                    badge.innerText =
+                        'Normal';
+
+                    badge.className =
+                        'badge normal';
+
+                    currentRow.className =
+                        'normal';
+
+                }
+
+                closeModal();
+
+                Swal.fire({
+
+                    icon: 'success',
+
+                    title: 'Inventory Updated',
+
+                    text: 'Stock updated successfully.',
+
+                    timer: 1800,
+
+                    showConfirmButton: false,
+
+                    background: '#ffffff'
+
+                });
+
             }
-        };
-        xhr.send('product_id=' + productId + '&add_quantity=' + addQuantity);
-    });
+
+            else{
+
+                Swal.fire({
+
+                    icon: 'error',
+
+                    title: 'Update Failed',
+
+                    text:
+                        response.error ||
+                        'Something went wrong.',
+
+                    confirmButtonColor:
+                        '#dc2626'
+
+                });
+
+            }
+
+        }
+
+    };
+
+    xhr.send(
+
+        `inventory_id=${inventoryId}` +
+
+        `&add_quantity=${quantityToAdd}` +
+
+        `&expiry_date=${encodeURIComponent(expiry)}`
+
+    );
+
+});
+
 </script>
+
+

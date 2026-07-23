@@ -1,191 +1,447 @@
 <?php
+
 session_start();
 require_once "../config/database.php";
 
-// CHECK SESSION SAFELY
-if(!isset($_SESSION['username']) || !isset($_SESSION['role'])){
+/** @var mysqli $conn */
+
+/* =========================================
+   SESSION CHECK
+========================================= */
+
+if(
+
+    !isset($_SESSION['username'])
+
+    ||
+
+    !isset($_SESSION['role'])
+
+){
+
     header("Location: ../login.php");
+
     exit();
+
 }
 
 $username = $_SESSION['username'];
 
-// GET USER FROM DB (SAFE)
-$stmt = $conn->prepare("SELECT * FROM users WHERE username = ? LIMIT 1");
+/* =========================================
+   GET USER
+========================================= */
+
+$stmt = $conn->prepare("
+
+    SELECT *
+
+    FROM users
+
+    WHERE username = ?
+
+    LIMIT 1
+
+");
+
 $stmt->bind_param("s", $username);
+
 $stmt->execute();
 
 $result = $stmt->get_result();
+
 $user = $result->fetch_assoc();
 
 if(!$user){
-    die("User not found in database.");
+
+    die("User not found.");
+
 }
+
+/* =========================================
+   IMAGE
+========================================= */
+
+$img = !empty($user['profile_image'])
+
+    ? $user['profile_image']
+
+    : "https://ui-avatars.com/api/?name=" .
+
+        urlencode($user['fullname']) .
+
+        "&background=7c2d12&color=fff";
+
 ?>
 
 <!DOCTYPE html>
+
 <html>
+
 <head>
-    <title>My Profile</title>
+
+    <title>Profile</title>
+
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
 
     <style>
+
         *{
+
             margin:0;
             padding:0;
             box-sizing:border-box;
             font-family:'Segoe UI', sans-serif;
+
         }
 
         body{
-            height:100vh;
+
+            min-height:100vh;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #fff7ed,
+                    #fef2f2
+                );
+
             display:flex;
+
             align-items:center;
+
             justify-content:center;
-            background: linear-gradient(135deg, #111827, #1f2937);
-        }
 
-        /* BACK BUTTON */
-        .back-btn{
-            position:fixed;
-            top:20px;
-            right:20px;
-            background: rgba(255,255,255,0.1);
-            backdrop-filter: blur(10px);
-            border:none;
-            color:white;
-            padding:10px 14px;
-            border-radius:10px;
-            cursor:pointer;
-            font-size:16px;
-            transition:0.3s;
-        }
-
-        .back-btn:hover{
-            background:#b91c1c;
-            transform: translateY(-2px);
-        }
-
-        /* CARD */
-        .card{
-            width:420px;
             padding:30px;
-            border-radius:20px;
 
-            background: rgba(255,255,255,0.08);
-            backdrop-filter: blur(20px);
+        }
 
-            box-shadow: 0 20px 50px rgba(0,0,0,0.4);
+        .profile-card{
 
-            text-align:center;
-            color:white;
+            width:100%;
+            max-width:460px;
 
-            animation: fadeIn 0.6s ease;
+            background:white;
+
+            border-radius:28px;
+
+            overflow:hidden;
+
+            box-shadow:
+                0 20px 50px rgba(0,0,0,0.08);
+
+            animation:fadeIn .4s ease;
+
         }
 
         @keyframes fadeIn{
-            from{opacity:0; transform: translateY(20px);}
-            to{opacity:1; transform: translateY(0);}
-        }
 
-        .profile-img{
-            width:120px;
-            height:120px;
-            border-radius:50%;
-            object-fit:cover;
-            border:4px solid rgba(255,255,255,0.2);
-            margin-bottom:10px;
-        }
+            from{
 
-        h2{
-            font-size:22px;
-            margin-top:5px;
-        }
+                opacity:0;
+                transform:translateY(20px);
 
-        .role{
-            display:inline-block;
-            margin-top:8px;
-            padding:5px 12px;
-            border-radius:20px;
-            background: #b91c1c;
-            font-size:12px;
-            letter-spacing:1px;
-        }
-
-        .info{
-            margin-top:20px;
-            text-align:left;
-        }
-
-        .info p{
-            padding:10px 0;
-            border-bottom:1px solid rgba(255,255,255,0.1);
-            font-size:14px;
-        }
-
-        .info b{
-            color:#ccc;
-        }
-
-        /* BUTTON */
-        .btn{
-            margin-top:20px;
-            display:inline-block;
-            padding:12px 18px;
-            border-radius:10px;
-            background: linear-gradient(135deg, #b91c1c, #ef4444);
-            color:white;
-            text-decoration:none;
-            font-weight:600;
-            transition:0.3s;
-        }
-
-        .btn:hover{
-            transform: translateY(-2px);
-            box-shadow:0 10px 25px rgba(239,68,68,0.4);
-        }
-
-        /* RESPONSIVE */
-        @media(max-width:500px){
-            .card{
-                width:90%;
-                padding:20px;
             }
+
+            to{
+
+                opacity:1;
+                transform:translateY(0);
+
+            }
+
+        }
+
+        .top-banner{
+
+            height:140px;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #7c2d12,
+                    #b91c1c
+                );
+
+            position:relative;
+
+        }
+
+        .back-btn{
+
+            position:absolute;
+
+            top:18px;
+            left:18px;
+
+            width:42px;
+            height:42px;
+
+            border:none;
+
+            border-radius:12px;
+
+            background:rgba(255,255,255,0.15);
+
+            color:white;
+
+            cursor:pointer;
+
+            font-size:18px;
+
+            transition:.2s;
+
+        }
+
+        .back-btn:hover{
+
+            background:rgba(255,255,255,0.25);
+
+        }
+
+        .profile-image{
+
+            width:130px;
+            height:130px;
+
+            border-radius:50%;
+
+            object-fit:cover;
+
+            border:6px solid white;
+
+            position:absolute;
+
+            bottom:-65px;
+            left:50%;
+
+            transform:translateX(-50%);
+
+            background:white;
+
+        }
+
+        .content{
+
+            padding:
+                85px
+                35px
+                35px;
+
+            text-align:center;
+
+        }
+
+        .content h2{
+
+            font-size:28px;
+
+            color:#111827;
+
+            margin-bottom:6px;
+
+        }
+
+        .role-badge{
+
+            display:inline-block;
+
+            background:#7c2d12;
+
+            color:white;
+
+            padding:8px 18px;
+
+            border-radius:999px;
+
+            font-size:12px;
+
+            letter-spacing:1px;
+
+            font-weight:600;
+
+            margin-top:10px;
+
+        }
+
+        .info-box{
+
+            margin-top:28px;
+
+            display:flex;
+
+            flex-direction:column;
+
+            gap:14px;
+
+        }
+
+        .info-item{
+
+            background:#fff7ed;
+
+            border:1px solid #fed7aa;
+
+            border-radius:16px;
+
+            padding:16px;
+
+            text-align:left;
+
+        }
+
+        .info-label{
+
+            font-size:12px;
+
+            color:#92400e;
+
+            margin-bottom:6px;
+
+            text-transform:uppercase;
+
+            letter-spacing:.8px;
+
+        }
+
+        .info-value{
+
+            color:#111827;
+
+            font-weight:600;
+
+            font-size:15px;
+
+        }
+
+        .edit-btn{
+
+            margin-top:28px;
+
+            width:100%;
+
+            border:none;
+
+            padding:16px;
+
+            border-radius:16px;
+
+            background:
+                linear-gradient(
+                    135deg,
+                    #7c2d12,
+                    #b91c1c
+                );
+
+            color:white;
+
+            font-size:15px;
+
+            font-weight:600;
+
+            cursor:pointer;
+
+            transition:.25s;
+
+        }
+
+        .edit-btn:hover{
+
+            transform:translateY(-2px);
+
+            box-shadow:
+                0 12px 30px rgba(185,28,28,0.25);
+
         }
 
     </style>
+
 </head>
+
 <body>
 
-<!-- BACK BUTTON -->
+<div class="profile-card">
 
+    <div class="top-banner">
 
-<div class="card">
-    <button class="back-btn" onclick="window.history.back()">
-        <svg xmlns="http://www.w3.org/2000/svg" width="20" height="20" fill="currentColor" class="bi bi-arrow-bar-left" viewBox="0 0 16 16">
-            <path fill-rule="evenodd" d="M12.5 15a.5.5 0 0 1-.5-.5v-13a.5.5 0 0 1 1 0v13a.5.5 0 0 1-.5.5M10 8a.5.5 0 0 1-.5.5H3.707l2.147 2.146a.5.5 0 0 1-.708.708l-3-3a.5.5 0 0 1 0-.708l3-3a.5.5 0 1 1 .708.708L3.707 7.5H9.5a.5.5 0 0 1 .5.5"/>
-        </svg>
-    </button>
+        <button
+            class="back-btn"
+            onclick="window.history.back()"
+        >
 
-    <?php
-    $img = !empty($user['profile_image'])
-        ? "../" . $user['profile_image']
-        : "https://ui-avatars.com/api/?name=" . urlencode($user['fullname']) . "&background=111827&color=fff";
-    ?>
+            ←
 
-    <img src="<?= $img ?>" class="profile-img">
+        </button>
 
-    <h2><?= htmlspecialchars($user['fullname']) ?></h2>
-    <div class="role"><?= strtoupper($user['role']) ?></div>
+        <img
+            src="<?= $img ?>"
+            class="profile-image"
+        >
 
-    <div class="info">
-        <p><b>Username:</b> <?= htmlspecialchars($user['username']) ?></p>
-        <p><b>Member Since:</b> <?= htmlspecialchars($user['created_at']) ?></p>
     </div>
 
-    <a class="btn" href="settings.php">Edit Profile</a>
+    <div class="content">
+
+        <h2>
+
+            <?= htmlspecialchars($user['fullname']) ?>
+
+        </h2>
+
+        <div class="role-badge">
+
+            <?= strtoupper($user['role']) ?>
+
+        </div>
+
+        <div class="info-box">
+
+            <div class="info-item">
+
+                <div class="info-label">
+                    Username
+                </div>
+
+                <div class="info-value">
+
+                    <?= htmlspecialchars($user['username']) ?>
+
+                </div>
+
+            </div>
+
+            <div class="info-item">
+
+                <div class="info-label">
+                    Member Since
+                </div>
+
+                <div class="info-value">
+
+                    <?= date(
+                        "F d, Y",
+                        strtotime($user['created_at'])
+                    ) ?>
+
+                </div>
+
+            </div>
+
+        </div>
+
+        <button
+            class="edit-btn"
+            onclick="window.location='settings.php'"
+        >
+
+            Edit Profile
+
+        </button>
+
+    </div>
 
 </div>
 
 </body>
+
 </html>
+

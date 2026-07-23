@@ -1,6 +1,7 @@
 <?php
 require_once "../config/database.php";
 require_once "../vendor/autoload.php";
+/** @var mysqli $conn */
 
 use Dompdf\Dompdf;
 

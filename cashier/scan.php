@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 if(!isset($_GET['query']) || empty($_GET['query'])){
     header("Location: pos.php");
@@ -17,12 +18,12 @@ $product = mysqli_fetch_assoc(mysqli_query($conn,"
 "));
 
 if($product){
-    $_SESSION['cart'][] = [
+    array_unshift($_SESSION['cart'], [
         'id' => $product['id'],
         'name' => $product['product_name'],
         'price' => $product['price'],
         'quantity' => 1
-    ];
+    ]);
 }
 
 header("Location: pos.php");

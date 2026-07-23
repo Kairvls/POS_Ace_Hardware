@@ -1,6 +1,7 @@
 <?php
 session_start();
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
     http_response_code(403);

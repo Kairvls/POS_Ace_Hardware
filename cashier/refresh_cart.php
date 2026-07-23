@@ -29,25 +29,59 @@ if (count($cartItems) > 0) {
         $total += $subtotal;
 
         echo "<tr>
-            <td>" . htmlspecialchars($item['name']) . 
-            (!empty($item['size']) && !empty($item['unit']) 
-                ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
-                : "") .
+
+            <td>" . htmlspecialchars($item['name']) .
+
+                (!empty($item['size']) && !empty($item['unit'])
+
+                    ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")"
+
+                    : "") .
+
             "</td>
 
             <td style='display:flex;align-items:center;gap:10px'>
-                <button type='button' onclick='changeQty($index, -1)'>-</button>
-                <span id='qty-$index'>{$item['quantity']}</span>
-                <button type='button' onclick='changeQty($index, 1)'>+</button>
-            </td>
 
-            <td>₱ " . number_format($subtotal,2) . "</td>
+                <button
+                    type='button'
+                    onclick='changeQty(" . $index . ", -1)'
+                >
+                    -
+                </button>
+
+                <span id='qty-" . $index . "'>
+
+                    " . $item['quantity'] . "
+
+                </span>
+
+                <button
+                    type='button'
+                    onclick='changeQty(" . $index . ", 1)'
+                >
+                    +
+                </button>
+
+            </td>
 
             <td>
-                <button class='btn-red' type='button' onclick='removeItem($index)'>
+
+                ₱ " . number_format($subtotal,2) . "
+
+            </td>
+
+            <td>
+
+                <button
+                    class='btn-red'
+                    type='button'
+                    onclick='removeItem(" . $index . ")'
+                >
                     Remove
                 </button>
+
             </td>
+
         </tr>";
     }
 

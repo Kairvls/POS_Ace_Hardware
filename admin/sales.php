@@ -1,6 +1,7 @@
 <?php
 ob_start();
 require_once "../vendor/autoload.php";
+/** @var mysqli $conn */
     use Dompdf\Dompdf;
 
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){

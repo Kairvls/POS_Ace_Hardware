@@ -1,5 +1,6 @@
 <?php
 require_once "../config/database.php";
+/** @var mysqli $conn */
 
 $data = mysqli_query($conn,"
     SELECT DATE(created_at) as date, SUM(total_amount) as total

@@ -1,4 +1,5 @@
 <?php
+/** @var mysqli $conn */
 if(!isset($_SESSION)) session_start();
 
 if(!isset($_SESSION['role']) || $_SESSION['role'] != 'admin'){
@@ -11,6 +12,8 @@ $currentPage = $_GET['page'] ?? 'dashboard';
 $pageDescriptions = [
     'dashboard' => 'Overview of the system',
     'products' => 'Manage products items',
+    'supplier' => 'Supplier with product',
+    'categories' => 'Organize and monitor products by category',
     'inventory' => 'Monitor stock levels and manage restocking',
     'sales' => 'View and track sales',
     'reports' => 'Sales and inventory reports'
@@ -19,6 +22,8 @@ $pageDescriptions = [
 $pageIcons = [
     'dashboard' => '📉',
     'products' => '📦',
+    'supplier' => '👤',
+    'categories' => '🗂️',
     'inventory' => '🏬',
     'sales' => '💰',
     'reports' => '📈'
@@ -27,10 +32,32 @@ $pageIcons = [
 $description = $pageDescriptions[$currentPage] ?? ucfirst($currentPage);
 $icon = $pageIcons[$currentPage] ?? '📌';
 
+
 $low_stock_query = mysqli_query($conn, "
-    SELECT * FROM products 
-    WHERE quantity <= minimum_level
+
+    SELECT
+
+        products.product_name,
+
+        SUM(inventory_restock.quantity) AS total_stock,
+
+        MAX(products.reorder_level) AS reorder_level
+
+    FROM inventory_restock
+
+    INNER JOIN products
+    ON inventory_restock.product_id = products.id
+
+    GROUP BY
+        products.id,
+        products.product_name
+
+    HAVING
+        SUM(inventory_restock.quantity) <= MAX(products.reorder_level)
+
 ");
+
+
 
 $low_stock_items = [];
 
@@ -1299,7 +1326,7 @@ $user = mysqli_fetch_assoc($userQuery);
                             <?php foreach($low_stock_items as $row): ?>
                                 <li class="notif-item">
                                     ⚠️ <?= htmlspecialchars($row['product_name']) ?>
-                                    <small>(<?= $row['quantity'] ?> left)</small>
+                                    <small>(<?= $row['total_stock'] ?> left)</small>
                                 </li>
                             <?php endforeach; ?>
                         <?php else: ?>
@@ -1312,7 +1339,7 @@ $user = mysqli_fetch_assoc($userQuery);
             <!-- PROFILE -->
             <?php
                 $profileImg = !empty($user['profile_image'])
-                    ? "../" . $user['profile_image']
+                    ? $user['profile_image']
                     : "https://ui-avatars.com/api/?name=" . urlencode($user['fullname'] ?? 'Admin') . "&background=111827&color=fff";
                 ?>
 
@@ -1359,6 +1386,27 @@ $user = mysqli_fetch_assoc($userQuery);
             <path d="M5.757 1.071a.5.5 0 0 1 .172.686L3.383 6h9.234L10.07 1.757a.5.5 0 1 1 .858-.514L13.783 6H15.5a.5.5 0 0 1 .5.5v1a.5.5 0 0 1-.5.5H.5a.5.5 0 0 1-.5-.5v-1A.5.5 0 0 1 .5 6h1.717L5.07 1.243a.5.5 0 0 1 .686-.172zM3.394 15l-1.48-6h-.97l1.525 6.426a.75.75 0 0 0 .729.574h9.606a.75.75 0 0 0 .73-.574L15.056 9h-.972l-1.479 6z"/>
             </svg>
             <span style="margin-left: 6px;">Manage Products</span>
+            
+            </a>
+
+            <a href="index.php?page=supplier"
+            class="<?php if($currentPage=='supplier') echo 'active'; ?>">
+            <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" fill="currentColor" class="bi bi-person-circle" viewBox="0 0 16 16">
+            <path d="M11 6a3 3 0 1 1-6 0 3 3 0 0 1 6 0"/>
+            <path fill-rule="evenodd" d="M0 8a8 8 0 1 1 16 0A8 8 0 0 1 0 8m8-7a7 7 0 0 0-5.468 11.37C3.242 11.226 4.805 10 8 10s4.757 1.225 5.468 2.37A7 7 0 0 0 8 1"/>
+            </svg>
+            <span style="margin-left: 6px;">Supplier</span>
+            
+            </a>
+
+            <!-- Category (modern box/grid icon) -->
+            <a href="index.php?page=categories"
+            class="<?php if($currentPage=='categories') echo 'active'; ?>">
+            <svg xmlns="http://www.w3.org/2000/svg" width="18" height="18" fill="currentColor" class="bi bi-tags" viewBox="0 0 16 16">
+            <path d="M3 2v4.586l7 7L14.586 9l-7-7zM2 2a1 1 0 0 1 1-1h4.586a1 1 0 0 1 .707.293l7 7a1 1 0 0 1 0 1.414l-4.586 4.586a1 1 0 0 1-1.414 0l-7-7A1 1 0 0 1 2 6.586z"/>
+            <path d="M5.5 5a.5.5 0 1 1 0-1 .5.5 0 0 1 0 1m0 1a1.5 1.5 0 1 0 0-3 1.5 1.5 0 0 0 0 3M1 7.086a1 1 0 0 0 .293.707L8.75 15.25l-.043.043a1 1 0 0 1-1.414 0l-7-7A1 1 0 0 1 0 7.586V3a1 1 0 0 1 1-1z"/>
+            </svg>
+            <span style="margin-left: 6px;">Category</span>
             
             </a>
 
@@ -1622,6 +1670,17 @@ searchInput.addEventListener("keyup", function () {
                 products.forEach(p => {
                     html += `
                         <div class="search-item" onclick="goToProduct('${p.product_name}')">
+                            ${p.product_name} 
+                            <small>(${p.barcode})</small>
+                        </div>`;
+                });
+            }
+
+            if (products.length > 0) {
+                html += `<div class="search-group">📦 Category</div>`;
+                products.forEach(p => {
+                    html += `
+                        <div class="search-item" onclick="goToCategories('${p.product_name}')">
                             ${p.product_name} 
                             <small>(${p.barcode})</small>
                         </div>`;

@@ -2,7 +2,7 @@
 $host = "localhost";
 $user = "root";
 $password = "kaisuan";
-$database = "acehardware";
+$database = "hardware_pos_system";
 
 $conn = mysqli_connect($host, $user, $password, $database);
 
