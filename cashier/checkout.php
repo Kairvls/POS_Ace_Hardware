@@ -51,7 +51,11 @@ if($payment_method === 'cash'){
     $change = $payment - $total;
 } else {
     // Digital payments (GCash, Maya, BDO, PNB)
-    $payment = $total;
+    //
+    if($payment < $total){
+        echo json_encode(['error' => 'Insufficient payment']);
+        exit();
+    }
     $change = 0;
 }
 

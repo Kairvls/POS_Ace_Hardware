@@ -2727,3 +2727,123 @@ $weekly_totals_json = json_encode($weekly_totals);
     .monthly { background: linear-gradient(135deg, #ff0000, #b91c1c); }
     .inventory { background: linear-gradient(135deg, #f87171, #fca5a5); color: black; }
     .lowstock { background: linear-gradient(135deg, #fee2e2, #fca5a5); color: black; }
+
+
+
+
+
+
+    a8cqucGhu94mB
+
+
+
+
+
+
+
+
+    <?php
+                    if(!isset($_SESSION['cart'])) $_SESSION['cart'] = [];
+                    $total = 0;
+
+                    if(count($_SESSION['cart']) > 0){
+                        echo "<table>";
+                        echo "<thead>
+                                <tr>
+                                    <th>Product</th>
+                                    <th>Qty</th>
+                                    <th>Subtotal</th>
+                                    <th>Action</th>
+                                </tr>
+                            </thead>
+                            <tbody>";
+
+                        foreach($_SESSION['cart'] as $index => $item){
+                            $subtotal = $item['price'] * $item['quantity'];
+                            $total += $subtotal;
+
+                            echo "<tr>
+                                    <td>" . htmlspecialchars($item['name']) . 
+                                        (!empty($item['size']) && !empty($item['unit']) 
+                                            ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
+                                            : "") . 
+                                    "</td>
+
+                                    <td style='display:flex;align-items:center;gap:10px'>
+                                        <button type='button' onclick='changeQty($index, -1)'>-</button>
+                                        <span id='qty-$index'>{$item['quantity']}</span>
+                                        <button type='button' onclick='changeQty($index, 1)'>+</button>
+                                    </td>
+
+                                    <td>₱ ".number_format($subtotal,2)."</td>
+
+                                    <td>
+                                        <button class='btn-red' type='button' onclick='removeItem(".$index.")' 
+                                            >
+                                            Remove
+                                        </button>
+                                    </td>
+                                </tr>";
+                        }
+
+                        echo "</tbody></table>";
+                    } else {
+                        echo "<p style='color:#6b7280;'>Cart is empty.</p>";
+                    }
+                    ?>
+
+
+
+
+
+
+
+
+
+
+if (count($_SESSION['cart']) > 0) {
+
+    echo "<table>";
+    echo "<thead>
+            <tr>
+                <th>Product</th>
+                <th>Qty</th>
+                <th>Subtotal</th>
+                <th>Action</th>
+            </tr>
+          </thead><tbody>";
+
+    foreach ($_SESSION['cart'] as $index => $item) {
+
+        $subtotal = $item['price'] * $item['quantity'];
+        $total += $subtotal;
+
+        echo "<tr>
+            <td>" . htmlspecialchars($item['name']) . 
+            (!empty($item['size']) && !empty($item['unit']) 
+                ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
+                : "") .
+            "</td>
+
+            <td style='display:flex;align-items:center;gap:10px'>
+                <button type='button' onclick='changeQty($index, -1)'>-</button>
+                <span id='qty-$index'>{$item['quantity']}</span>
+                <button type='button' onclick='changeQty($index, 1)'>+</button>
+            </td>
+
+            <td>₱ " . number_format($subtotal,2) . "</td>
+
+            <td>
+                <button class='btn-red' type='button' onclick='removeItem($index)' 
+                    >
+                    Remove
+                </button>
+            </td>
+        </tr>";
+    }
+
+    echo "</tbody></table>";
+
+} else {
+    echo "<p style='color:#6b7280;'>Cart is empty.</p>";
+}

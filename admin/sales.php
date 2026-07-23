@@ -57,7 +57,7 @@ if(isset($_POST['export_sales_pdf'])){
         <tr>
             <td>{$row['id']}</td>
             <td>".($row['fullname'] ?? 'N/A')."</td>
-            <td>₱ $amount</td>
+            <td>P $amount</td>
             <td>$date</td>
         </tr>";
     }
@@ -66,7 +66,7 @@ if(isset($_POST['export_sales_pdf'])){
     </table>
 
     <h3 style='text-align:right;margin-top:20px;'>
-        Total Sales: ₱ ".number_format($total_sales,2)."
+        Total Sales: P ".number_format($total_sales,2)."
     </h3>
     ";
 

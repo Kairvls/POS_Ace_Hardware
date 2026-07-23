@@ -398,54 +398,56 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
 
                 <div class="cart-table-wrapper" style="flex:1; overflow-y:auto;">
                     <?php
-                    if(!isset($_SESSION['cart'])) $_SESSION['cart'] = [];
-                    $total = 0;
+                        if(!isset($_SESSION['cart'])) $_SESSION['cart'] = [];
+                        $total = 0;
 
-                    if(count($_SESSION['cart']) > 0){
-                        echo "<table>";
-                        echo "<thead>
-                                <tr>
-                                    <th>Product</th>
-                                    <th>Qty</th>
-                                    <th>Subtotal</th>
-                                    <th>Action</th>
-                                </tr>
-                            </thead>
-                            <tbody>";
+                        // 🔥 STACK ORDER (NEWEST ON TOP)
+                        $cartItems = array_reverse($_SESSION['cart'], true);
 
-                        foreach($_SESSION['cart'] as $index => $item){
-                            $subtotal = $item['price'] * $item['quantity'];
-                            $total += $subtotal;
+                        if(count($cartItems) > 0){
+                            echo "<table>";
+                            echo "<thead>
+                                    <tr>
+                                        <th>Product</th>
+                                        <th>Qty</th>
+                                        <th>Subtotal</th>
+                                        <th>Action</th>
+                                    </tr>
+                                </thead>
+                                <tbody>";
 
-                            echo "<tr>
-                                    <td>" . htmlspecialchars($item['name']) . 
-                                        (!empty($item['size']) && !empty($item['unit']) 
-                                            ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
-                                            : "") . 
-                                    "</td>
+                            foreach($cartItems as $index => $item){
+                                $subtotal = $item['price'] * $item['quantity'];
+                                $total += $subtotal;
 
-                                    <td style='display:flex;align-items:center;gap:10px'>
-                                        <button type='button' onclick='changeQty($index, -1)'>-</button>
-                                        <span id='qty-$index'>{$item['quantity']}</span>
-                                        <button type='button' onclick='changeQty($index, 1)'>+</button>
-                                    </td>
+                                echo "<tr>
+                                        <td>" . htmlspecialchars($item['name']) . 
+                                            (!empty($item['size']) && !empty($item['unit']) 
+                                                ? " (" . htmlspecialchars($item['size']) . " " . htmlspecialchars($item['unit']) . ")" 
+                                                : "") . 
+                                        "</td>
 
-                                    <td>₱ ".number_format($subtotal,2)."</td>
+                                        <td style='display:flex;align-items:center;gap:10px'>
+                                            <button type='button' onclick='changeQty($index, -1)'>-</button>
+                                            <span id='qty-$index'>{$item['quantity']}</span>
+                                            <button type='button' onclick='changeQty($index, 1)'>+</button>
+                                        </td>
 
-                                    <td>
-                                        <button class='btn-red' type='button' onclick='removeItem(".$index.")' 
-                                            >
-                                            Remove
-                                        </button>
-                                    </td>
-                                </tr>";
+                                        <td>₱ ".number_format($subtotal,2)."</td>
+
+                                        <td>
+                                            <button class='btn-red' type='button' onclick='removeItem($index)'>
+                                                Remove
+                                            </button>
+                                        </td>
+                                    </tr>";
+                            }
+
+                            echo "</tbody></table>";
+                        } else {
+                            echo "<p style='color:#6b7280;'>Cart is empty.</p>";
                         }
-
-                        echo "</tbody></table>";
-                    } else {
-                        echo "<p style='color:#6b7280;'>Cart is empty.</p>";
-                    }
-                    ?>
+                        ?>
                 </div>
 
                 <div class="cart-total">
@@ -457,7 +459,7 @@ $products = mysqli_query($conn, "SELECT * FROM products WHERE quantity > 0");
                         <!-- MODE OF PAYMENT -->
                                 <select name="payment_method" id="payment_method" required>
                                     <option value="">Select Payment Method</option>
-                                    <option value="cash">💵 Cash</option>
+                                    <option value="cash" selected>💵 Cash</option>
                                     <option value="gcash">📱 GCash</option>
                                     <option value="paymaya">📲 PayMaya / Maya</option>
                                     <option value="bdo">🏦 BDO</option>

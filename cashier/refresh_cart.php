@@ -9,7 +9,9 @@ if (!isset($_SESSION['cart'])) {
 $total = 0;
 ob_start();
 
-if (count($_SESSION['cart']) > 0) {
+$cartItems = array_reverse($_SESSION['cart'], true);
+
+if (count($cartItems) > 0) {
 
     echo "<table>";
     echo "<thead>
@@ -21,7 +23,7 @@ if (count($_SESSION['cart']) > 0) {
             </tr>
           </thead><tbody>";
 
-    foreach ($_SESSION['cart'] as $index => $item) {
+    foreach ($cartItems as $index => $item) {
 
         $subtotal = $item['price'] * $item['quantity'];
         $total += $subtotal;
@@ -42,8 +44,7 @@ if (count($_SESSION['cart']) > 0) {
             <td>₱ " . number_format($subtotal,2) . "</td>
 
             <td>
-                <button class='btn-red' type='button' onclick='removeItem($index)' 
-                    >
+                <button class='btn-red' type='button' onclick='removeItem($index)'>
                     Remove
                 </button>
             </td>
